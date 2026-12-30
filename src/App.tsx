@@ -1,13 +1,23 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { generateJemmaPack } from './engine/jemma';
+import { buildPackFromRig } from './engine/rigRenderer';
 import { generateSkeletalHorsePack } from './engine/skeletalHorse';
 import { generateSocoPack } from './engine/soco';
-import type { Direction, GeneratorId, SpritePack } from './engine/types';
+import type {
+  DesignBrief,
+  GeneratedAssetRecord,
+  SizeTierOverride,
+  StylePresetId,
+  VisionQAResult,
+} from './engine/studioTypes';
+import type { Direction, SpritePack } from './engine/types';
 import examplePromptsRaw from '../example_prompts.txt?raw';
 import styleGuideRaw from '../ART_STYLE_GUIDE_3.md?raw';
 
-type TabId = 'animator' | 'sheet' | 'contact' | 'turntable' | 'manifest' | 'docs';
+type TabId = 'studio' | 'animator' | 'python' | 'sheet' | 'contact' | 'turntable' | 'manifest' | 'docs';
 type StageBg = 'dark' | 'sky' | 'checker';
+
+const STORAGE_KEY = 'sprite_studio_generated_v1';
 
 function downloadCanvasPng(canvas: HTMLCanvasElement, filename: string): void {
   canvas.toBlob((blob) => {
@@ -23,8 +33,8 @@ function downloadCanvasPng(canvas: HTMLCanvasElement, filename: string): void {
   }, 'image/png');
 }
 
-function downloadJson(data: unknown, filename: string): void {
-  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+function downloadText(content: string, filename: string, mime = 'text/plain;charset=utf-8'): void {
+  const blob = new Blob([content], { type: mime });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
@@ -33,6 +43,10 @@ function downloadJson(data: unknown, filename: string): void {
   a.click();
   a.remove();
   URL.revokeObjectURL(url);
+}
+
+function downloadJson(data: unknown, filename: string): void {
+  downloadText(JSON.stringify(data, null, 2), filename, 'application/json');
 }
 
 function parseExamplePrompts(raw: string): { id: string; text: string }[] {
@@ -44,9 +58,20 @@ function parseExamplePrompts(raw: string): { id: string; text: string }[] {
     const lines = block.split('\n');
     return {
       id: lines[0].trim(),
-      text: lines.slice(1).join(' ').trim(),
+      text: lines.slice(1).join(' ').trim().replace(/^create new:\s*/i, ''),
     };
   });
+}
+
+function loadSavedRecords(): GeneratedAssetRecord[] {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
 }
 
 function CanvasView({ canvas, scale = 1, className = 'pixel-canvas' }: { canvas: HTMLCanvasElement; scale?: number; className?: string }) {
@@ -74,36 +99,86 @@ function CanvasView({ canvas, scale = 1, className = 'pixel-canvas' }: { canvas:
   );
 }
 
-const COMPASS_CELLS: (Direction | null)[] = [
-  'NW', 'N', 'NE',
-  'W', null, 'E',
-  'SW', 'S', 'SE',
-];
+const COMPASS_CELLS: (Direction | null)[] = ['NW', 'N', 'NE', 'W', null, 'E', 'SW', 'S', 'SE'];
 
 export function App() {
-  const packs = useMemo<Record<GeneratorId, SpritePack>>(() => {
+  const refPacks = useMemo(() => {
     const jemma = generateJemmaPack();
     const soco = generateSocoPack();
     const socoSIdle = soco.sheets[0].frames.get('S_0');
-    const skeletal_horse = generateSkeletalHorsePack(
-      socoSIdle
-        ? {
-            frame: socoSIdle,
-            width: soco.frameWidth,
-            height: soco.frameHeight,
-            anchorY: soco.anchorY,
-            label: 'Soco (64×64)',
-          }
-        : undefined,
-    );
-    return { skeletal_horse, soco, jemma };
+    const scaleRef = socoSIdle
+      ? {
+          frame: socoSIdle,
+          width: soco.frameWidth,
+          height: soco.frameHeight,
+          anchorY: soco.anchorY,
+          label: 'Soco (64×64)',
+        }
+      : undefined;
+    const skeletal_horse = generateSkeletalHorsePack(scaleRef);
+    return { jemma, soco, skeletal_horse, scaleRef };
   }, []);
 
-  const packList: SpritePack[] = [packs.skeletal_horse, packs.soco, packs.jemma];
-  const prompts = useMemo(() => parseExamplePrompts(examplePromptsRaw), []);
+  const filePrompts = useMemo(() => parseExamplePrompts(examplePromptsRaw), []);
+  const quickPresets = useMemo(
+    () => [
+      { id: 'GOBLIN_ARCHER', text: 'armored goblin archer with a glowing amber bow' },
+      ...filePrompts,
+    ],
+    [filePrompts],
+  );
 
-  const [selectedId, setSelectedId] = useState<GeneratorId>('skeletal_horse');
-  const [tab, setTab] = useState<TabId>('animator');
+  // Saved custom generated sprite packs
+  const [savedRecords, setSavedRecords] = useState<GeneratedAssetRecord[]>(loadSavedRecords);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(savedRecords));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [savedRecords]);
+
+  const generatedPacks = useMemo<Record<string, SpritePack>>(() => {
+    const out: Record<string, SpritePack> = {};
+    for (const rec of savedRecords) {
+      try {
+        out[rec.id] = buildPackFromRig(rec.id, rec.brief, rec.rig, refPacks.scaleRef);
+      } catch {
+        // Skip malformed record
+      }
+    }
+    return out;
+  }, [savedRecords, refPacks.scaleRef]);
+
+  const allPacks = useMemo<Record<string, SpritePack>>(
+    () => ({
+      ...generatedPacks,
+      skeletal_horse: refPacks.skeletal_horse,
+      soco: refPacks.soco,
+      jemma: refPacks.jemma,
+    }),
+    [generatedPacks, refPacks],
+  );
+
+  // Generator workflow state
+  const [prompt, setPrompt] = useState('armored goblin archer with a glowing amber bow');
+  const [stylePreset, setStylePreset] = useState<StylePresetId>('guide_3_canonical');
+  const [sizeTier, setSizeTier] = useState<SizeTierOverride>('auto');
+  const [stateWalk, setStateWalk] = useState(true);
+  const [stateAttack, setStateAttack] = useState(true);
+  const [clarification, setClarification] = useState('');
+  const [draftBrief, setDraftBrief] = useState<DesignBrief | null>(null);
+  const [isBusy, setIsBusy] = useState(false);
+  const [busyLabel, setBusyLabel] = useState('');
+  const [errorMsg, setErrorMsg] = useState('');
+  const [infoMsg, setInfoMsg] = useState('');
+  const [copiedPy, setCopiedPy] = useState(false);
+  const [qaResult, setQaResult] = useState<VisionQAResult | null>(null);
+
+  // Viewer state
+  const [selectedId, setSelectedId] = useState<string>('skeletal_horse');
+  const [tab, setTab] = useState<TabId>('studio');
   const [sheetIdx, setSheetIdx] = useState(0);
   const [animIdx, setAnimIdx] = useState(0);
   const [direction, setDirection] = useState<Direction>('SW');
@@ -115,17 +190,19 @@ export function App() {
   const [showAnchor, setShowAnchor] = useState(true);
   const [contactScale, setContactScale] = useState<1 | 2>(2);
 
-  const activePack = packs[selectedId];
+  const activePack = allPacks[selectedId] ?? refPacks.skeletal_horse;
+  const activeRecord = savedRecords.find((r) => r.id === activePack.id) ?? null;
   const activeSheet = activePack.sheets[sheetIdx] ?? activePack.sheets[0];
   const activeAnim = activeSheet.animations[animIdx] ?? activeSheet.animations[0];
 
-  const handleSelectPack = (id: GeneratorId) => {
+  const handleSelectPack = (id: string) => {
     setSelectedId(id);
     setSheetIdx(0);
     setAnimIdx(0);
     setStepIdx(0);
-    const nextPack = packs[id];
-    setFps(nextPack.sheets[0].animations[0].defaultFps);
+    setQaResult(null);
+    const nextPack = allPacks[id];
+    if (nextPack) setFps(nextPack.sheets[0].animations[0].defaultFps);
   };
 
   const handleSelectSheet = (idx: number) => {
@@ -139,6 +216,177 @@ export function App() {
     setAnimIdx(idx);
     setStepIdx(0);
     setFps(activeSheet.animations[idx].defaultFps);
+  };
+
+  const requestedStates = () => {
+    const list = ['idle'];
+    if (stateWalk) list.push('walk');
+    if (stateAttack) list.push('attack');
+    return list;
+  };
+
+  const callExtractBrief = async (): Promise<DesignBrief | null> => {
+    setErrorMsg('');
+    setInfoMsg('');
+    setQaResult(null);
+    setBusyLabel('Call 1/2: Extracting Guide 3 Design Brief JSON…');
+    const resp = await fetch('/api/sprite/brief', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        prompt,
+        stylePreset,
+        sizeTier,
+        states: requestedStates(),
+        clarification,
+      }),
+    });
+    const data = await resp.json();
+    if (!resp.ok) {
+      throw new Error(data.error || `Brief extraction failed (${resp.status})`);
+    }
+    setDraftBrief(data.brief);
+    return data.brief as DesignBrief;
+  };
+
+  const callCompileSprite = async (brief: DesignBrief, repairFeedback = ''): Promise<GeneratedAssetRecord> => {
+    setErrorMsg('');
+    setBusyLabel(`Call 2/2: Writing generate_${brief.asset_name}.py + 3D Z-buffer rig…`);
+    const resp = await fetch('/api/sprite/generate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        prompt,
+        stylePreset,
+        brief,
+        repairFeedback,
+      }),
+    });
+    const data = await resp.json();
+    if (!resp.ok) {
+      throw new Error(data.error || `Sprite compilation failed (${resp.status})`);
+    }
+    const id = `gen_${brief.asset_name}_${Date.now()}`;
+    const record: GeneratedAssetRecord = {
+      id,
+      createdAt: new Date().toISOString(),
+      prompt,
+      stylePreset,
+      sizeTier,
+      brief,
+      pythonFilename: data.python_filename,
+      pythonCode: data.python_code,
+      rig: data.rig,
+    };
+    setSavedRecords((prev) => [record, ...prev.slice(0, 19)]);
+    setSelectedId(id);
+    setSheetIdx(0);
+    setAnimIdx(0);
+    setStepIdx(0);
+    setFps(brief.recommended_fps || 9);
+    setInfoMsg(`Generated ${record.pythonFilename} and rendered all 8 directions live!`);
+    return record;
+  };
+
+  const handleExtractBrief = async () => {
+    if (!prompt.trim()) {
+      setErrorMsg('Please enter a sprite description first.');
+      return;
+    }
+    setIsBusy(true);
+    try {
+      const brief = await callExtractBrief();
+      if (brief && !brief.missing_critical_question) {
+        setInfoMsg('Design Brief ready. Review it below and click "Generate Script & Sprite".');
+      }
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : String(err));
+    } finally {
+      setIsBusy(false);
+      setBusyLabel('');
+    }
+  };
+
+  const handleGenerateFromBrief = async (repairFeedback = '') => {
+    if (!draftBrief) return;
+    setIsBusy(true);
+    try {
+      await callCompileSprite(draftBrief, repairFeedback);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : String(err));
+    } finally {
+      setIsBusy(false);
+      setBusyLabel('');
+    }
+  };
+
+  const handleQuickGenerate = async () => {
+    if (!prompt.trim()) {
+      setErrorMsg('Please enter a sprite description first.');
+      return;
+    }
+    setIsBusy(true);
+    try {
+      const brief = await callExtractBrief();
+      if (!brief) return;
+      if (brief.missing_critical_question?.trim()) {
+        setInfoMsg('Clarification needed before generating the full script.');
+        return;
+      }
+      await callCompileSprite(brief);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : String(err));
+    } finally {
+      setIsBusy(false);
+      setBusyLabel('');
+    }
+  };
+
+  const handleRunVisionQA = async () => {
+    setErrorMsg('');
+    setIsBusy(true);
+    setBusyLabel('Running Guide 3 8-point Vision QA audit…');
+    try {
+      const previewCanvas = activePack.buildTurntable(activePack.frameWidth >= 96 ? 2 : 3);
+      const imageBase64 = previewCanvas.toDataURL('image/png');
+      const resp = await fetch('/api/sprite/qa', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          imageBase64,
+          prompt: activeRecord?.prompt ?? activePack.name,
+          brief: activeRecord?.brief ?? activePack.manifest,
+        }),
+      });
+      const data = await resp.json();
+      if (!resp.ok) {
+        throw new Error(data.error || `Vision QA failed (${resp.status})`);
+      }
+      setQaResult(data.qa);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : String(err));
+    } finally {
+      setIsBusy(false);
+      setBusyLabel('');
+    }
+  };
+
+  const handleCopyPython = async () => {
+    if (!activeRecord) return;
+    try {
+      await navigator.clipboard.writeText(activeRecord.pythonCode);
+      setCopiedPy(true);
+      window.setTimeout(() => setCopiedPy(false), 1800);
+    } catch {
+      // Fallback ignored
+    }
+  };
+
+  const handleDeleteSaved = (id: string) => {
+    setSavedRecords((prev) => prev.filter((r) => r.id !== id));
+    if (selectedId === id) {
+      setSelectedId('skeletal_horse');
+    }
   };
 
   const frameIndices = activeAnim.colIndices;
@@ -164,7 +412,6 @@ export function App() {
     ctx.imageSmoothingEnabled = false;
     ctx.clearRect(0, 0, dst.width, dst.height);
     ctx.drawImage(currentFrame, 0, 0);
-
     if (showAnchor) {
       const ax = activePack.anchorX;
       const ay = activePack.anchorY;
@@ -185,6 +432,9 @@ export function App() {
   );
 
   const { audit } = activePack;
+  const sIdleFrame = activePack.sheets[0].frames.get('S_0');
+  const swIdleFrame = activePack.sheets[0].frames.get('SW_0');
+  const refList: SpritePack[] = [refPacks.skeletal_horse, refPacks.soco, refPacks.jemma];
 
   return (
     <div className="studio-shell">
@@ -193,18 +443,20 @@ export function App() {
           <div className="brand-mark">SS</div>
           <div>
             <h1>Sprite Studio</h1>
-            <div className="brand-sub">Procedural 8-direction pixel-art sprite generator</div>
+            <div className="brand-sub">Prompt → Design Brief → generate_*.py + 8-Dir Live Preview</div>
           </div>
         </div>
         <nav className="header-tabs" aria-label="Workspace views">
           {(
             [
+              ['studio', 'Create Sprite'],
               ['animator', 'Animator'],
+              ['python', 'Python Script'],
               ['sheet', 'Sprite Sheet'],
               ['contact', 'Contact Sheet'],
               ['turntable', 'Turntable'],
               ['manifest', 'Manifest & Audit'],
-              ['docs', 'Prompts & Guide'],
+              ['docs', 'Style Guide'],
             ] as [TabId, string][]
           ).map(([id, label]) => (
             <button
@@ -221,10 +473,45 @@ export function App() {
 
       <div className="studio-body">
         <aside className="sidebar">
+          {savedRecords.length > 0 && (
+            <div>
+              <h2 className="section-label">Generated Sprites ({savedRecords.length})</h2>
+              <div className="char-list">
+                {savedRecords.map((rec) => {
+                  const pack = generatedPacks[rec.id];
+                  if (!pack) return null;
+                  return (
+                    <div key={rec.id} style={{ display: 'flex', gap: 4 }}>
+                      <button
+                        type="button"
+                        className={`char-card ${selectedId === rec.id ? 'active' : ''}`}
+                        onClick={() => handleSelectPack(rec.id)}
+                      >
+                        <div className="char-name">
+                          <span>{pack.name}</span>
+                          <span className="brand-sub">{pack.frameWidth}×{pack.frameHeight}</span>
+                        </div>
+                        <div className="char-meta">{rec.pythonFilename}</div>
+                      </button>
+                      <button
+                        type="button"
+                        className="btn"
+                        title="Remove saved sprite"
+                        onClick={() => handleDeleteSaved(rec.id)}
+                      >
+                        ×
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           <div>
-            <h2 className="section-label">Generators</h2>
+            <h2 className="section-label">Reference Packs</h2>
             <div className="char-list">
-              {packList.map((pack) => (
+              {refList.map((pack) => (
                 <button
                   key={pack.id}
                   type="button"
@@ -243,7 +530,7 @@ export function App() {
           </div>
 
           <div>
-            <h2 className="section-label">Asset Metadata</h2>
+            <h2 className="section-label">Active Asset Info</h2>
             <div className="kv-list">
               <span className="kv-key">Cell Size</span>
               <span className="kv-val">{activePack.frameWidth}×{activePack.frameHeight} px</span>
@@ -253,8 +540,6 @@ export function App() {
               <span className="kv-val">8 (S..SE)</span>
               <span className="kv-key">Frames</span>
               <span className="kv-val">{audit.totalFrames} total</span>
-              <span className="kv-key">Render Time</span>
-              <span className="kv-val">{activePack.renderTimeMs} ms</span>
               <span className="kv-key">Clipping</span>
               <span className={`kv-val ${audit.clippedFrames.length === 0 ? 'audit-ok' : 'audit-warn'}`}>
                 {audit.clippedFrames.length === 0 ? 'PASS (0)' : `${audit.clippedFrames.length} clipped`}
@@ -273,11 +558,327 @@ export function App() {
               ))}
             </div>
           </div>
-
-          <div className="char-meta">{activePack.sourceNote}</div>
         </aside>
 
         <main className="main-pane">
+          {tab === 'studio' && (
+            <div className="studio-panel">
+              <section className="card-box">
+                <h2 className="section-label">New Sprite Prompt</h2>
+
+                <div className="field-group">
+                  <textarea
+                    className="prompt-textarea"
+                    placeholder="e.g. armored goblin archer with a glowing amber bow"
+                    value={prompt}
+                    onChange={(e) => setPrompt(e.target.value)}
+                  />
+                  <div className="preset-chips">
+                    {quickPresets.map((p) => (
+                      <button
+                        key={p.id}
+                        type="button"
+                        className="chip-btn"
+                        onClick={() => {
+                          setPrompt(p.text);
+                          setDraftBrief(null);
+                          setClarification('');
+                          setInfoMsg('');
+                        }}
+                      >
+                        {p.id.replace(/^MY_CHARACTER_/, '').replace(/_/g, ' ')}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="form-grid-2">
+                  <div className="field-group">
+                    <label className="field-label" htmlFor="stylePreset">Style Preset</label>
+                    <select
+                      id="stylePreset"
+                      className="select-input"
+                      value={stylePreset}
+                      onChange={(e) => setStylePreset(e.target.value as StylePresetId)}
+                    >
+                      <option value="guide_3_canonical">Guide 3 Canonical (Default)</option>
+                      <option value="cyberpunk_iso">Legacy #1: Cyberpunk Iso</option>
+                      <option value="twinstick_shooter">Legacy #2: Twin-Stick Shooter</option>
+                    </select>
+                  </div>
+
+                  <div className="field-group">
+                    <label className="field-label" htmlFor="sizeTier">Size Tier</label>
+                    <select
+                      id="sizeTier"
+                      className="select-input"
+                      value={sizeTier}
+                      onChange={(e) => setSizeTier(e.target.value as SizeTierOverride)}
+                    >
+                      <option value="auto">Auto (Guide 3 default)</option>
+                      <option value="64x64">64×64 (anchor 32,54)</option>
+                      <option value="96x96">96×96 (winged / large)</option>
+                      <option value="112x112">112×112 (boss)</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="field-group">
+                  <span className="field-label">Animation States</span>
+                  <div className="checks-row">
+                    <label className="check-label">
+                      <input type="checkbox" checked disabled /> Idle / Glide
+                    </label>
+                    <label className="check-label">
+                      <input type="checkbox" checked={stateWalk} onChange={(e) => setStateWalk(e.target.checked)} />
+                      Walk / Fly (6f)
+                    </label>
+                    <label className="check-label">
+                      <input type="checkbox" checked={stateAttack} onChange={(e) => setStateAttack(e.target.checked)} />
+                      Attack Sheet (6f)
+                    </label>
+                  </div>
+                </div>
+
+                {draftBrief?.missing_critical_question?.trim() && (
+                  <div className="field-group">
+                    <div className="status-banner question">
+                      <strong>Clarification:</strong> {draftBrief.missing_critical_question}
+                    </div>
+                    <input
+                      className="text-input"
+                      placeholder="Type your answer and re-extract or generate…"
+                      value={clarification}
+                      onChange={(e) => setClarification(e.target.value)}
+                    />
+                  </div>
+                )}
+
+                <div className="toolbar-group" style={{ marginTop: 6 }}>
+                  <button type="button" className="btn" disabled={isBusy} onClick={handleExtractBrief}>
+                    1. Extract Brief
+                  </button>
+                  <button
+                    type="button"
+                    className="btn primary"
+                    disabled={isBusy}
+                    onClick={handleQuickGenerate}
+                  >
+                    {isBusy ? busyLabel || 'Working…' : 'Generate generate_*.py + Sprite'}
+                  </button>
+                  {draftBrief && (
+                    <button
+                      type="button"
+                      className="btn active"
+                      disabled={isBusy}
+                      onClick={() => handleGenerateFromBrief()}
+                    >
+                      2. Compile Approved Brief
+                    </button>
+                  )}
+                </div>
+
+                {errorMsg && (
+                  <div className="status-banner error" style={{ marginTop: 12 }}>
+                    {errorMsg}
+                  </div>
+                )}
+                {infoMsg && !errorMsg && (
+                  <div className="status-banner info" style={{ marginTop: 12 }}>
+                    {infoMsg}
+                  </div>
+                )}
+              </section>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+                <section className="card-box">
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 12 }}>
+                    <h2 className="section-label" style={{ margin: 0 }}>
+                      Stage 3a Preview: {activePack.name} (S + SW Idle)
+                    </h2>
+                    <div className="toolbar-group">
+                      {activeRecord && (
+                        <>
+                          <button
+                            type="button"
+                            className="btn primary"
+                            onClick={() => downloadText(activeRecord.pythonCode, activeRecord.pythonFilename, 'text/x-python')}
+                          >
+                            Download {activeRecord.pythonFilename}
+                          </button>
+                          <button type="button" className="btn" onClick={() => setTab('python')}>
+                            View Script
+                          </button>
+                        </>
+                      )}
+                      <button type="button" className="btn" onClick={() => setTab('animator')}>
+                        Open Animator
+                      </button>
+                      <button type="button" className="btn" disabled={isBusy} onClick={handleRunVisionQA}>
+                        Run Vision QA
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="preview-pair">
+                    {sIdleFrame && (
+                      <div className="preview-tile">
+                        <CanvasView canvas={sIdleFrame} scale={activePack.frameWidth >= 96 ? 2 : 3} />
+                        <span>S idle ({activePack.frameWidth}×{activePack.frameHeight})</span>
+                      </div>
+                    )}
+                    {swIdleFrame && (
+                      <div className="preview-tile">
+                        <CanvasView canvas={swIdleFrame} scale={activePack.frameWidth >= 96 ? 2 : 3} />
+                        <span>SW idle</span>
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="toolbar-group" style={{ marginTop: 12, justifyContent: 'space-between' }}>
+                    <span className="brand-sub">
+                      Body bbox: x=[{audit.bbox.minX}..{audit.bbox.maxX}], y=[{audit.bbox.minY}..{audit.bbox.maxY}] ·{' '}
+                      <strong className={audit.clippedFrames.length === 0 ? 'audit-ok' : 'audit-warn'}>
+                        {audit.clippedFrames.length === 0 ? 'No clipping' : `${audit.clippedFrames.length} clipped`}
+                      </strong>
+                    </span>
+                    <div className="toolbar-group">
+                      <button
+                        type="button"
+                        className="btn"
+                        onClick={() => downloadCanvasPng(activeSheet.canvas, activeSheet.file)}
+                      >
+                        Sheet PNG
+                      </button>
+                      <button
+                        type="button"
+                        className="btn"
+                        onClick={() => downloadJson(activePack.manifest, `${activePack.manifest.asset}_manifest.json`)}
+                      >
+                        manifest.json
+                      </button>
+                    </div>
+                  </div>
+                </section>
+
+                {(draftBrief || activeRecord?.brief) && (() => {
+                  const b = draftBrief ?? activeRecord!.brief;
+                  return (
+                    <section className="card-box">
+                      <h2 className="section-label">Design Brief (Guide 3 Section 7)</h2>
+                      <div className="kv-list" style={{ marginBottom: 10 }}>
+                        <span className="kv-key">Asset Name</span>
+                        <span className="kv-val">{b.asset_name}</span>
+                        <span className="kv-key">Category</span>
+                        <span className="kv-val">{b.category}</span>
+                        <span className="kv-key">Cell / Anchor</span>
+                        <span className="kv-val">{b.frame_size.join('×')} @ ({b.anchor_pixels.join(', ')})</span>
+                        <span className="kv-key">States</span>
+                        <span className="kv-val">{b.states.join(', ')}</span>
+                        <span className="kv-key">Silhouette</span>
+                        <span className="kv-val" style={{ textAlign: 'left', fontFamily: 'inherit' }}>{b.silhouette_notes}</span>
+                      </div>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+                        {(b.palettes || []).map((pal) => (
+                          <div key={pal.name} className="ramp-row">
+                            <span>{pal.name}{pal.emissive ? ' (glow)' : ''}</span>
+                            <div className="ramp-swatches">
+                              {pal.colors.map((hex, i) => (
+                                <span key={`${pal.name}-${i}`} className="ramp-chip" style={{ background: hex }} title={hex} />
+                              ))}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </section>
+                  );
+                })()}
+
+                {qaResult && (
+                  <section className="card-box">
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                      <h2 className="section-label" style={{ margin: 0 }}>Vision QA Audit (8-Point Checklist)</h2>
+                      <span className={`qa-badge ${qaResult.overall}`}>{qaResult.overall}</span>
+                    </div>
+                    <p className="brand-sub" style={{ marginTop: 0 }}>{qaResult.summary}</p>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                      {qaResult.checks.map((c, idx) => (
+                        <div key={idx} className="qa-item">
+                          <span className={`qa-badge ${c.status}`}>{c.status}</span>
+                          <div>
+                            <strong>{c.criterion}</strong>
+                            <div className="brand-sub">{c.note}</div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                    {qaResult.repair_hint && activeRecord && (
+                      <div className="toolbar-group" style={{ marginTop: 10 }}>
+                        <button
+                          type="button"
+                          className="btn primary"
+                          disabled={isBusy}
+                          onClick={async () => {
+                            setDraftBrief(activeRecord.brief);
+                            setIsBusy(true);
+                            try {
+                              await callCompileSprite(activeRecord.brief, qaResult.repair_hint);
+                            } catch (err) {
+                              setErrorMsg(err instanceof Error ? err.message : String(err));
+                            } finally {
+                              setIsBusy(false);
+                              setBusyLabel('');
+                            }
+                          }}
+                        >
+                          Auto-Repair & Re-Generate
+                        </button>
+                      </div>
+                    )}
+                  </section>
+                )}
+              </div>
+            </div>
+          )}
+
+          {tab === 'python' && (
+            <>
+              <div className="toolbar">
+                <span className="brand-sub">
+                  {activeRecord
+                    ? `${activeRecord.pythonFilename} — self-contained Python 3 (numpy + Pillow) Z-buffer generator`
+                    : 'Select a generated sprite (or create one in "Create Sprite") to inspect & download its generate_*.py script.'}
+                </span>
+                {activeRecord && (
+                  <div className="toolbar-group">
+                    <button type="button" className="btn" onClick={handleCopyPython}>
+                      {copiedPy ? 'Copied!' : 'Copy Python'}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn primary"
+                      onClick={() => downloadText(activeRecord.pythonCode, activeRecord.pythonFilename, 'text/x-python')}
+                    >
+                      Download {activeRecord.pythonFilename}
+                    </button>
+                  </div>
+                )}
+              </div>
+              {activeRecord ? (
+                <pre className="code-block" style={{ maxHeight: '72vh' }}>{activeRecord.pythonCode}</pre>
+              ) : (
+                <div className="card-box">
+                  <p className="brand-sub" style={{ marginTop: 0 }}>
+                    No generated Python script is active for this reference pack. Go to <strong>Create Sprite</strong>, type a description (like <em>"armored goblin archer with a glowing amber bow"</em>), and click <strong>Generate generate_*.py + Sprite</strong>.
+                  </p>
+                  <button type="button" className="btn primary" onClick={() => setTab('studio')}>
+                    Go to Create Sprite
+                  </button>
+                </div>
+              )}
+            </>
+          )}
+
           {tab === 'animator' && (
             <>
               <div className="toolbar">
@@ -306,19 +907,31 @@ export function App() {
                 </div>
 
                 <div className="toolbar-group">
+                  {activeRecord && (
+                    <button
+                      type="button"
+                      className="btn"
+                      onClick={() => downloadText(activeRecord.pythonCode, activeRecord.pythonFilename, 'text/x-python')}
+                    >
+                      Download .py
+                    </button>
+                  )}
                   <button
                     type="button"
                     className="btn"
-                    onClick={() => currentFrame && downloadCanvasPng(currentFrame, `${activePack.id}_${direction}_${activeSheet.colLabels[currentCol]}.png`)}
+                    onClick={() =>
+                      currentFrame &&
+                      downloadCanvasPng(currentFrame, `${activePack.manifest.asset}_${direction}_${activeSheet.colLabels[currentCol]}.png`)
+                    }
                   >
-                    Download Frame PNG
+                    Frame PNG
                   </button>
                   <button
                     type="button"
                     className="btn primary"
                     onClick={() => downloadCanvasPng(activeSheet.canvas, activeSheet.file)}
                   >
-                    Download Sheet PNG
+                    Sheet PNG
                   </button>
                 </div>
               </div>
@@ -416,13 +1029,7 @@ export function App() {
                   <div>
                     <h2 className="section-label">Playback FPS: {fps}</h2>
                     <div className="range-row">
-                      <input
-                        type="range"
-                        min={1}
-                        max={24}
-                        value={fps}
-                        onChange={(e) => setFps(Number(e.target.value))}
-                      />
+                      <input type="range" min={1} max={24} value={fps} onChange={(e) => setFps(Number(e.target.value))} />
                     </div>
                   </div>
 
@@ -430,12 +1037,7 @@ export function App() {
                     <h2 className="section-label">Zoom</h2>
                     <div className="toolbar-group">
                       {[1, 2, 3, 4].map((z) => (
-                        <button
-                          key={z}
-                          type="button"
-                          className={`btn ${zoom === z ? 'active' : ''}`}
-                          onClick={() => setZoom(z)}
-                        >
+                        <button key={z} type="button" className={`btn ${zoom === z ? 'active' : ''}`} onClick={() => setZoom(z)}>
                           {z}×
                         </button>
                       ))}
@@ -446,20 +1048,11 @@ export function App() {
                     <h2 className="section-label">Background & Guides</h2>
                     <div className="toolbar-group">
                       {(['dark', 'sky', 'checker'] as StageBg[]).map((bg) => (
-                        <button
-                          key={bg}
-                          type="button"
-                          className={`btn ${stageBg === bg ? 'active' : ''}`}
-                          onClick={() => setStageBg(bg)}
-                        >
+                        <button key={bg} type="button" className={`btn ${stageBg === bg ? 'active' : ''}`} onClick={() => setStageBg(bg)}>
                           {bg === 'dark' ? 'Dark' : bg === 'sky' ? 'Misty Sky' : 'Checker'}
                         </button>
                       ))}
-                      <button
-                        type="button"
-                        className={`btn ${showAnchor ? 'active' : ''}`}
-                        onClick={() => setShowAnchor((s) => !s)}
-                      >
+                      <button type="button" className={`btn ${showAnchor ? 'active' : ''}`} onClick={() => setShowAnchor((s) => !s)}>
                         Anchor
                       </button>
                     </div>
@@ -474,21 +1067,12 @@ export function App() {
               <div className="toolbar">
                 <div className="toolbar-group">
                   {activePack.sheets.map((s, idx) => (
-                    <button
-                      key={s.id}
-                      type="button"
-                      className={`btn ${sheetIdx === idx ? 'active' : ''}`}
-                      onClick={() => handleSelectSheet(idx)}
-                    >
+                    <button key={s.id} type="button" className={`btn ${sheetIdx === idx ? 'active' : ''}`} onClick={() => handleSelectSheet(idx)}>
                       {s.file} ({s.width}×{s.height})
                     </button>
                   ))}
                 </div>
-                <button
-                  type="button"
-                  className="btn primary"
-                  onClick={() => downloadCanvasPng(activeSheet.canvas, activeSheet.file)}
-                >
+                <button type="button" className="btn primary" onClick={() => downloadCanvasPng(activeSheet.canvas, activeSheet.file)}>
                   Download {activeSheet.file}
                 </button>
               </div>
@@ -503,22 +1087,12 @@ export function App() {
               <div className="toolbar">
                 <div className="toolbar-group">
                   {activePack.sheets.map((s, idx) => (
-                    <button
-                      key={s.id}
-                      type="button"
-                      className={`btn ${sheetIdx === idx ? 'active' : ''}`}
-                      onClick={() => handleSelectSheet(idx)}
-                    >
+                    <button key={s.id} type="button" className={`btn ${sheetIdx === idx ? 'active' : ''}`} onClick={() => handleSelectSheet(idx)}>
                       {s.label}
                     </button>
                   ))}
                   {([1, 2] as (1 | 2)[]).map((sc) => (
-                    <button
-                      key={sc}
-                      type="button"
-                      className={`btn ${contactScale === sc ? 'active' : ''}`}
-                      onClick={() => setContactScale(sc)}
-                    >
+                    <button key={sc} type="button" className={`btn ${contactScale === sc ? 'active' : ''}`} onClick={() => setContactScale(sc)}>
                       {sc}× Scale
                     </button>
                   ))}
@@ -526,7 +1100,7 @@ export function App() {
                 <button
                   type="button"
                   className="btn primary"
-                  onClick={() => downloadCanvasPng(contactCanvas, `${activePack.id}_${activeSheet.id}_contact_${contactScale}x.png`)}
+                  onClick={() => downloadCanvasPng(contactCanvas, `${activePack.manifest.asset}_${activeSheet.id}_contact_${contactScale}x.png`)}
                 >
                   Download Contact Sheet
                 </button>
@@ -540,13 +1114,11 @@ export function App() {
           {tab === 'turntable' && turntableCanvas && (
             <>
               <div className="toolbar">
-                <span className="brand-sub">
-                  8-direction idle poses, green anchor crosshair on S, light misty sky contrast strip, and scale comparison.
-                </span>
+                <span className="brand-sub">8-direction idle poses, green anchor crosshair on S, light misty sky contrast strip, and scale check.</span>
                 <button
                   type="button"
                   className="btn primary"
-                  onClick={() => downloadCanvasPng(turntableCanvas, `${activePack.id}_direction_turntable.png`)}
+                  onClick={() => downloadCanvasPng(turntableCanvas, `${activePack.manifest.asset}_direction_turntable.png`)}
                 >
                   Download Turntable PNG
                 </button>
@@ -565,15 +1137,13 @@ export function App() {
                     Body bbox: x=[{audit.bbox.minX}..{audit.bbox.maxX}], y=[{audit.bbox.minY}..{audit.bbox.maxY}]
                   </span>
                   <span className={audit.clippedFrames.length === 0 ? 'audit-ok' : 'audit-warn'}>
-                    {audit.clippedFrames.length === 0
-                      ? '0 clipped frames'
-                      : `${audit.clippedFrames.length} clipped frames`}
+                    {audit.clippedFrames.length === 0 ? '0 clipped frames' : `${audit.clippedFrames.length} clipped frames`}
                   </span>
                 </div>
                 <button
                   type="button"
                   className="btn primary"
-                  onClick={() => downloadJson(activePack.manifest, `${activePack.id}_manifest.json`)}
+                  onClick={() => downloadJson(activePack.manifest, `${activePack.manifest.asset}_manifest.json`)}
                 >
                   Download manifest.json
                 </button>
@@ -586,10 +1156,23 @@ export function App() {
             <div style={{ display: 'grid', gap: 16 }}>
               <section className="card-box">
                 <h2 className="section-label">Example Prompts (example_prompts.txt)</h2>
-                {prompts.map((p) => (
-                  <div key={p.id} className="prompt-item">
-                    <div className="prompt-title">{p.id}</div>
-                    <div className="prompt-desc">{p.text}</div>
+                {filePrompts.map((p) => (
+                  <div key={p.id} className="prompt-item" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+                    <div>
+                      <div className="prompt-title">{p.id}</div>
+                      <div className="prompt-desc">{p.text}</div>
+                    </div>
+                    <button
+                      type="button"
+                      className="btn primary"
+                      onClick={() => {
+                        setPrompt(p.text);
+                        setDraftBrief(null);
+                        setTab('studio');
+                      }}
+                    >
+                      Use Prompt
+                    </button>
                   </div>
                 ))}
               </section>

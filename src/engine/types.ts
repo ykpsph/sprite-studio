@@ -69,7 +69,7 @@ export interface SpriteManifest {
 }
 
 export interface SpritePack {
-  id: GeneratorId;
+  id: string;
   name: string;
   subtitle: string;
   styleTag: string;

@@ -1,0 +1,106 @@
+export type StylePresetId = 'guide_3_canonical' | 'cyberpunk_iso' | 'twinstick_shooter';
+export type SizeTierOverride = 'auto' | '64x64' | '96x96' | '112x112';
+export type AssetCategory = 'character' | 'flying_creature' | 'quadruped' | 'prop' | 'tile';
+export type LocomotionKind = 'biped_walk' | 'wingbeat' | 'quadruped_trot' | 'hover_bob' | 'static';
+
+export interface PaletteRampDef {
+  name: string;
+  colors: [string, string, string, string]; // [light, mid, shade, dark]
+  emissive?: boolean;
+}
+
+export interface DesignBrief {
+  asset_name: string;
+  display_name: string;
+  category: AssetCategory;
+  role_read: string;
+  silhouette_notes: string;
+  frame_size: [number, number];
+  anchor_pixels: [number, number];
+  size_exception?: string;
+  projection_note: string;
+  palettes: PaletteRampDef[];
+  emissive_accents: { name: string; hex: string }[];
+  parts: string[];
+  states: string[];
+  recommended_fps: number;
+  missing_critical_question?: string;
+}
+
+export type RigMotionTag =
+  | 'fixed'
+  | 'bob'
+  | 'leg_l'
+  | 'leg_r'
+  | 'arm_l'
+  | 'arm_r'
+  | 'weapon_r'
+  | 'weapon_l'
+  | 'wing_l'
+  | 'wing_r'
+  | 'tail'
+  | 'head'
+  | 'hover_fx';
+
+export interface RigPrimitive {
+  id: string;
+  kind: 'ellipsoid' | 'capsule' | 'box' | 'membrane' | 'glow';
+  ramp: string; // matches PaletteRampDef.name or hex
+  emissive?: boolean;
+  group: number;
+  motion?: RigMotionTag;
+  // Local 3D coordinates: +Y = forward (facing), +X = left, +Z = up from ground
+  center?: [number, number, number];
+  radii?: [number, number, number];
+  size?: [number, number, number];
+  p0?: [number, number, number];
+  p1?: [number, number, number];
+  r0?: number;
+  r1?: number;
+  root?: [number, number, number];
+  tipA?: [number, number, number];
+  tipB?: [number, number, number];
+  scallop?: number;
+  pitch?: number;
+  roll?: number;
+  stripeColor?: string;
+}
+
+export interface ProceduralRig {
+  locomotion: LocomotionKind;
+  has_attack: boolean;
+  hover_z: number;
+  shadow_rx: number;
+  shadow_ry: number;
+  depth_y: number;
+  height_z: number;
+  outline_hex: string;
+  palettes: PaletteRampDef[];
+  primitives: RigPrimitive[];
+  notes?: string[];
+}
+
+export interface GeneratedAssetRecord {
+  id: string;
+  createdAt: string;
+  prompt: string;
+  stylePreset: StylePresetId;
+  sizeTier: SizeTierOverride;
+  brief: DesignBrief;
+  pythonFilename: string;
+  pythonCode: string;
+  rig: ProceduralRig;
+}
+
+export interface VisionQACheck {
+  criterion: string;
+  status: 'pass' | 'warn' | 'fail';
+  note: string;
+}
+
+export interface VisionQAResult {
+  overall: 'pass' | 'warn' | 'fail';
+  summary: string;
+  checks: VisionQACheck[];
+  repair_hint?: string;
+}

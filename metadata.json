@@ -1,5 +1,6 @@
 {
   "name": "Sprite Studio",
-  "description": "Procedural 8-directional pixel-art sprite sheet generator and viewer ported from ykpsph/sprite-studio.",
-  "requestFramePermissions": []
+  "description": "Procedural 8-directional pixel-art sprite sheet and Python generator studio powered by Gemini and ART_STYLE_GUIDE_3.md.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }
