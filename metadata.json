@@ -1,0 +1,5 @@
+{
+  "name": "Sprite Studio",
+  "description": "Procedural 8-directional pixel-art sprite sheet generator and viewer ported from ykpsph/sprite-studio.",
+  "requestFramePermissions": []
+}
