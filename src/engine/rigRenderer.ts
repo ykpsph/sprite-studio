@@ -578,7 +578,10 @@ function getMotionOffset(
   return [0, 0, 0];
 }
 
-function buildRampLookup(rig: ProceduralRig): Map<string, readonly [RGB, RGB, RGB, RGB]> {
+function buildRampLookup(
+  rig: ProceduralRig,
+  overridePalettes?: ProceduralRig['palettes'],
+): Map<string, readonly [RGB, RGB, RGB, RGB]> {
   const map = new Map<string, readonly [RGB, RGB, RGB, RGB]>();
   for (const p of rig.palettes || []) {
     if (Array.isArray(p.colors) && p.colors.length >= 4) {
@@ -590,7 +593,34 @@ function buildRampLookup(rig: ProceduralRig): Map<string, readonly [RGB, RGB, RG
       ]);
     }
   }
+  if (overridePalettes) {
+    for (const p of overridePalettes) {
+      if (Array.isArray(p.colors) && p.colors.length >= 4) {
+        map.set(p.name.toLowerCase(), [
+          hexToRgb(p.colors[0]),
+          hexToRgb(p.colors[1]),
+          hexToRgb(p.colors[2]),
+          hexToRgb(p.colors[3]),
+        ]);
+      }
+    }
+  }
   return map;
+}
+
+export function renderRigPreviewFrame(
+  brief: DesignBrief,
+  rig: ProceduralRig,
+  overridePalettes: ProceduralRig['palettes'] | undefined,
+  dir: Direction,
+): HTMLCanvasElement {
+  const frameW = Math.max(32, Math.min(160, Math.round(brief.frame_size?.[0] || 64)));
+  const frameH = Math.max(32, Math.min(160, Math.round(brief.frame_size?.[1] || 64)));
+  const anchorX = Math.max(0, Math.min(frameW - 1, Math.round(brief.anchor_pixels?.[0] ?? Math.floor(frameW / 2))));
+  const anchorY = Math.max(0, Math.min(frameH - 1, Math.round(brief.anchor_pixels?.[1] ?? frameH - 10)));
+  const ramps = buildRampLookup(rig, overridePalettes);
+  const buf = renderRigFrame(rig, ramps, frameW, frameH, anchorX, anchorY, dir, 'idle', 0);
+  return buf.toCanvas();
 }
 
 function resolveRamp(lookup: Map<string, readonly [RGB, RGB, RGB, RGB]>, nameOrHex: string): readonly [RGB, RGB, RGB, RGB] {

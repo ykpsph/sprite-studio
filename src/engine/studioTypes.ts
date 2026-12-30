@@ -105,6 +105,21 @@ export interface ProceduralRig {
   notes?: string[];
 }
 
+export interface SpriteColorVariant {
+  id: string;
+  name: string;
+  slug: string;
+  palettes: PaletteRampDef[];
+}
+
+export interface SpriteVariantsPack {
+  count: number;
+  createdAt: string;
+  pythonFilename: string;
+  pythonCode: string;
+  variants: SpriteColorVariant[];
+}
+
 export interface GeneratedAssetRecord {
   id: string;
   createdAt: string;
@@ -115,6 +130,7 @@ export interface GeneratedAssetRecord {
   pythonFilename: string;
   pythonCode: string;
   rig: ProceduralRig;
+  variantsPack?: SpriteVariantsPack;
 }
 
 export interface VisionQACheck {

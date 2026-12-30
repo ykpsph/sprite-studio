@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { generateJemmaPack } from './engine/jemma';
-import { buildPackFromRig } from './engine/rigRenderer';
+import { buildPackFromRig, renderRigPreviewFrame } from './engine/rigRenderer';
 import { generateSkeletalHorsePack } from './engine/skeletalHorse';
 import { generateSocoPack } from './engine/soco';
 import type {
   DesignBrief,
   GeneratedAssetRecord,
   SizeTierOverride,
+  SpriteVariantsPack,
   StylePresetId,
   VisionQAResult,
 } from './engine/studioTypes';
@@ -183,6 +184,12 @@ export function App() {
   const [copiedPy, setCopiedPy] = useState(false);
   const [qaResult, setQaResult] = useState<VisionQAResult | null>(null);
 
+  // Color variants state
+  const [showVariantsForm, setShowVariantsForm] = useState(false);
+  const [variantCount, setVariantCount] = useState(4);
+  const [selectedVariantIdx, setSelectedVariantIdx] = useState(0);
+  const [pythonViewMode, setPythonViewMode] = useState<'base' | 'variants'>('base');
+
   // Viewer state
   const [selectedId, setSelectedId] = useState<string>('skeletal_horse');
   const [tab, setTab] = useState<TabId>('studio');
@@ -208,6 +215,9 @@ export function App() {
     setAnimIdx(0);
     setStepIdx(0);
     setQaResult(null);
+    setShowVariantsForm(false);
+    setSelectedVariantIdx(0);
+    setPythonViewMode('base');
     const nextPack = allPacks[id];
     if (nextPack) setFps(nextPack.sheets[0].animations[0].defaultFps);
   };
@@ -380,8 +390,12 @@ export function App() {
 
   const handleCopyPython = async () => {
     if (!activeRecord) return;
+    const code =
+      pythonViewMode === 'variants' && activeRecord.variantsPack
+        ? activeRecord.variantsPack.pythonCode
+        : activeRecord.pythonCode;
     try {
-      await navigator.clipboard.writeText(activeRecord.pythonCode);
+      await navigator.clipboard.writeText(code);
       setCopiedPy(true);
       window.setTimeout(() => setCopiedPy(false), 1800);
     } catch {
@@ -389,10 +403,52 @@ export function App() {
     }
   };
 
+  const handleCreateVariants = async () => {
+    if (!activeRecord) return;
+    const count = Math.max(2, Math.min(8, Math.round(variantCount || 4)));
+    setVariantCount(count);
+    setErrorMsg('');
+    setInfoMsg('');
+    setIsBusy(true);
+    setBusyLabel(`Generating ${count} color variants in one Python file…`);
+    try {
+      const resp = await fetch('/api/sprite/variants', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          prompt: activeRecord.prompt,
+          brief: activeRecord.brief,
+          rig: activeRecord.rig,
+          count,
+        }),
+      });
+      const data = await resp.json();
+      if (!resp.ok) {
+        throw new Error(data.error || `Variant generation failed (${resp.status})`);
+      }
+      const variantsPack = data.variantsPack as SpriteVariantsPack;
+      setSavedRecords((prev) =>
+        prev.map((rec) => (rec.id === activeRecord.id ? { ...rec, variantsPack } : rec)),
+      );
+      setSelectedVariantIdx(0);
+      setShowVariantsForm(false);
+      setPythonViewMode('variants');
+      setInfoMsg(`Created ${variantsPack.count} color variants in ${variantsPack.pythonFilename}!`);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : String(err));
+    } finally {
+      setIsBusy(false);
+      setBusyLabel('');
+    }
+  };
+
   const handleDeleteSaved = (id: string) => {
     setSavedRecords((prev) => prev.filter((r) => r.id !== id));
     if (selectedId === id) {
       setSelectedId('skeletal_horse');
+      setShowVariantsForm(false);
+      setSelectedVariantIdx(0);
+      setPythonViewMode('base');
     }
   };
 
@@ -442,6 +498,24 @@ export function App() {
   const sIdleFrame = activePack.sheets[0].frames.get('S_0');
   const swIdleFrame = activePack.sheets[0].frames.get('SW_0');
   const refList: SpritePack[] = [refPacks.skeletal_horse, refPacks.soco, refPacks.jemma];
+
+  const variantPreviews = useMemo(() => {
+    if (!activeRecord?.variantsPack) return [];
+    return activeRecord.variantsPack.variants.map((v) => ({
+      ...v,
+      sCanvas: renderRigPreviewFrame(activeRecord.brief, activeRecord.rig, v.palettes, 'S'),
+      swCanvas: renderRigPreviewFrame(activeRecord.brief, activeRecord.rig, v.palettes, 'SW'),
+    }));
+  }, [activeRecord]);
+
+  const safeVariantIdx =
+    variantPreviews.length > 0 ? Math.min(selectedVariantIdx, variantPreviews.length - 1) : 0;
+  const activeVariantPreview = variantPreviews[safeVariantIdx] ?? null;
+  const displayedSFrame = activeVariantPreview ? activeVariantPreview.sCanvas : sIdleFrame;
+  const displayedSwFrame = activeVariantPreview ? activeVariantPreview.swCanvas : swIdleFrame;
+  const displayedVariantLabel = activeVariantPreview
+    ? `${activePack.name} · ${activeVariantPreview.name} · S`
+    : `${activePack.name} · S`;
 
   return (
     <div className="studio-shell">
@@ -502,7 +576,10 @@ export function App() {
                           <span>{pack.name}</span>
                           <span className="brand-sub">{pack.frameWidth}×{pack.frameHeight}</span>
                         </div>
-                        <div className="char-meta">{rec.pythonFilename}</div>
+                        <div className="char-meta">
+                          {rec.pythonFilename}
+                          {rec.variantsPack ? ` · ${rec.variantsPack.count} color variants` : ''}
+                        </div>
                       </button>
                       <button
                         type="button"
@@ -742,20 +819,20 @@ export function App() {
                 {activeRecord || savedRecords.length === 0 ? (
                   <>
                     <div className="preview-pair">
-                      {sIdleFrame && (
+                      {displayedSFrame && (
                         <div className="preview-tile">
                           <CanvasView
-                            canvas={sIdleFrame}
+                            canvas={displayedSFrame}
                             scale={activePack.frameWidth >= 96 ? 2 : 3}
                             className={`pixel-canvas ${silhouetteOnly ? 'silhouette-img' : ''}`}
                           />
-                          <span>{activePack.name} · S</span>
+                          <span>{displayedVariantLabel}</span>
                         </div>
                       )}
-                      {swIdleFrame && (
+                      {displayedSwFrame && (
                         <div className="preview-tile">
                           <CanvasView
-                            canvas={swIdleFrame}
+                            canvas={displayedSwFrame}
                             scale={activePack.frameWidth >= 96 ? 2 : 3}
                             className={`pixel-canvas ${silhouetteOnly ? 'silhouette-img' : ''}`}
                           />
@@ -772,6 +849,16 @@ export function App() {
                         </strong>
                       </span>
                       <div className="toolbar-group">
+                        {activeRecord && (
+                          <button
+                            type="button"
+                            className={`btn ${showVariantsForm ? 'active' : ''}`}
+                            disabled={isBusy}
+                            onClick={() => setShowVariantsForm((open) => !open)}
+                          >
+                            Create Variants
+                          </button>
+                        )}
                         {activeRecord && (
                           <button
                             type="button"
@@ -797,6 +884,118 @@ export function App() {
                         </button>
                       </div>
                     </div>
+
+                    {activeRecord && showVariantsForm && (
+                      <div className="variants-box">
+                        <div className="variants-header">
+                          <strong style={{ fontSize: 12.5 }}>Create Color Variants for {activePack.name}</strong>
+                          <span className="brand-sub">Same geometry · 1 single Python file</span>
+                        </div>
+                        <div className="toolbar-group">
+                          <label className="field-label" htmlFor="variantCountInput" style={{ margin: 0 }}>
+                            Colors:
+                          </label>
+                          <input
+                            id="variantCountInput"
+                            type="number"
+                            min={2}
+                            max={8}
+                            className="variants-count-input"
+                            value={variantCount}
+                            onChange={(e) => setVariantCount(Math.max(2, Math.min(8, Number(e.target.value) || 2)))}
+                          />
+                          {[2, 3, 4, 6, 8].map((n) => (
+                            <button
+                              key={n}
+                              type="button"
+                              className={`chip-btn ${variantCount === n ? 'active' : ''}`}
+                              style={variantCount === n ? { borderColor: 'var(--accent)', color: 'var(--accent)' } : undefined}
+                              onClick={() => setVariantCount(n)}
+                            >
+                              {n}
+                            </button>
+                          ))}
+                          <button
+                            type="button"
+                            className="btn primary"
+                            disabled={isBusy}
+                            onClick={handleCreateVariants}
+                          >
+                            {isBusy ? 'Generating…' : `Generate ${variantCount} Variants`}
+                          </button>
+                          <button
+                            type="button"
+                            className="btn"
+                            disabled={isBusy}
+                            onClick={() => setShowVariantsForm(false)}
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {activeRecord?.variantsPack && variantPreviews.length > 0 && (
+                      <div className="variants-box">
+                        <div className="variants-header">
+                          <span className="section-label" style={{ margin: 0 }}>
+                            Color Variants ({activeRecord.variantsPack.count})
+                          </span>
+                          <div className="toolbar-group">
+                            <button
+                              type="button"
+                              className="btn"
+                              onClick={() => {
+                                setPythonViewMode('variants');
+                                setTab('python');
+                              }}
+                            >
+                              View Script
+                            </button>
+                            <button
+                              type="button"
+                              className="btn primary"
+                              onClick={() =>
+                                downloadText(
+                                  activeRecord.variantsPack!.pythonCode,
+                                  activeRecord.variantsPack!.pythonFilename,
+                                  'text/x-python',
+                                )
+                              }
+                            >
+                              Download {activeRecord.variantsPack.pythonFilename}
+                            </button>
+                          </div>
+                        </div>
+                        <div className="variants-strip">
+                          {variantPreviews.map((vp, idx) => (
+                            <button
+                              key={vp.id}
+                              type="button"
+                              className={`variant-tile ${safeVariantIdx === idx ? 'active' : ''}`}
+                              onClick={() => setSelectedVariantIdx(idx)}
+                            >
+                              <CanvasView
+                                canvas={vp.sCanvas}
+                                scale={activePack.frameWidth >= 96 ? 1 : 1.5}
+                                className={`pixel-canvas ${silhouetteOnly ? 'silhouette-img' : ''}`}
+                              />
+                              <span>{vp.name}</span>
+                              <div className="variant-dots">
+                                {vp.palettes.slice(0, 4).map((p) => (
+                                  <span
+                                    key={p.name}
+                                    className="variant-dot"
+                                    style={{ background: p.colors[1] || p.colors[0] }}
+                                    title={p.name}
+                                  />
+                                ))}
+                              </div>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                   </>
                 ) : (
                   <div className="empty-hint">
@@ -828,43 +1027,79 @@ export function App() {
             </div>
           )}
 
-          {tab === 'python' && (
-            <>
-              <div className="toolbar">
-                <span className="brand-sub">
-                  {activeRecord
-                    ? `${activeRecord.pythonFilename} — self-contained Python 3 (numpy + Pillow) Z-buffer generator`
-                    : 'Select a generated sprite (or create one in "Create Sprite") to inspect & download its generate_*.py script.'}
-                </span>
-                {activeRecord && (
+          {tab === 'python' && (() => {
+            const hasVariants = Boolean(activeRecord?.variantsPack);
+            const showingVariants = hasVariants && pythonViewMode === 'variants';
+            const shownFilename = activeRecord
+              ? showingVariants
+                ? activeRecord.variantsPack!.pythonFilename
+                : activeRecord.pythonFilename
+              : '';
+            const shownCode = activeRecord
+              ? showingVariants
+                ? activeRecord.variantsPack!.pythonCode
+                : activeRecord.pythonCode
+              : '';
+            return (
+              <>
+                <div className="toolbar">
                   <div className="toolbar-group">
-                    <button type="button" className="btn" onClick={handleCopyPython}>
-                      {copiedPy ? 'Copied!' : 'Copy Python'}
-                    </button>
-                    <button
-                      type="button"
-                      className="btn primary"
-                      onClick={() => downloadText(activeRecord.pythonCode, activeRecord.pythonFilename, 'text/x-python')}
-                    >
-                      Download {activeRecord.pythonFilename}
+                    {activeRecord && hasVariants && (
+                      <>
+                        <button
+                          type="button"
+                          className={`btn ${!showingVariants ? 'active' : ''}`}
+                          onClick={() => setPythonViewMode('base')}
+                        >
+                          Base ({activeRecord.pythonFilename})
+                        </button>
+                        <button
+                          type="button"
+                          className={`btn ${showingVariants ? 'active' : ''}`}
+                          onClick={() => setPythonViewMode('variants')}
+                        >
+                          Variants ({activeRecord.variantsPack!.count} colors)
+                        </button>
+                      </>
+                    )}
+                    <span className="brand-sub">
+                      {activeRecord
+                        ? showingVariants
+                          ? `${shownFilename} — single script generating all ${activeRecord.variantsPack!.count} color variants`
+                          : `${shownFilename} — self-contained Python 3 (numpy + Pillow) Z-buffer generator`
+                        : 'Select a generated sprite (or create one in "Create Sprite") to inspect & download its generate_*.py script.'}
+                    </span>
+                  </div>
+                  {activeRecord && (
+                    <div className="toolbar-group">
+                      <button type="button" className="btn" onClick={handleCopyPython}>
+                        {copiedPy ? 'Copied!' : 'Copy Python'}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn primary"
+                        onClick={() => downloadText(shownCode, shownFilename, 'text/x-python')}
+                      >
+                        Download {shownFilename}
+                      </button>
+                    </div>
+                  )}
+                </div>
+                {activeRecord ? (
+                  <pre className="code-block" style={{ maxHeight: '72vh' }}>{shownCode}</pre>
+                ) : (
+                  <div className="card-box">
+                    <p className="brand-sub" style={{ marginTop: 0 }}>
+                      No generated Python script is active for this reference pack. Go to <strong>Create Sprite</strong>, type a description (like <em>"armored goblin archer with a glowing amber bow"</em>), and click <strong>Generate</strong>.
+                    </p>
+                    <button type="button" className="btn primary" onClick={() => setTab('studio')}>
+                      Go to Create Sprite
                     </button>
                   </div>
                 )}
-              </div>
-              {activeRecord ? (
-                <pre className="code-block" style={{ maxHeight: '72vh' }}>{activeRecord.pythonCode}</pre>
-              ) : (
-                <div className="card-box">
-                  <p className="brand-sub" style={{ marginTop: 0 }}>
-                    No generated Python script is active for this reference pack. Go to <strong>Create Sprite</strong>, type a description (like <em>"armored goblin archer with a glowing amber bow"</em>), and click <strong>Generate</strong>.
-                  </p>
-                  <button type="button" className="btn primary" onClick={() => setTab('studio')}>
-                    Go to Create Sprite
-                  </button>
-                </div>
-              )}
-            </>
-          )}
+              </>
+            );
+          })()}
 
           {tab === 'animator' && (
             <>
