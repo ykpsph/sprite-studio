@@ -1,30 +1,6 @@
-import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { GoogleGenAI } from '@google/genai';
 
 const MODEL = 'gemini-helium';
-
-function loadStyleGuide(): string {
-  const candidates: string[] = [path.resolve(process.cwd(), 'ART_STYLE_GUIDE_3.md')];
-  try {
-    if (typeof import.meta !== 'undefined' && typeof import.meta.url === 'string' && import.meta.url) {
-      candidates.push(path.join(path.dirname(fileURLToPath(import.meta.url)), 'ART_STYLE_GUIDE_3.md'));
-    }
-  } catch {
-    // Ignore when bundled to CJS without import.meta.url
-  }
-  for (const p of candidates) {
-    try {
-      if (fs.existsSync(p)) return fs.readFileSync(p, 'utf-8');
-    } catch {
-      // Try next candidate
-    }
-  }
-  return 'High 3/4 top-down (~45-50 deg), 0.68 depth ratio, 64x64 cell anchor [32,54], 1px #11131C contour, upper-left key light.';
-}
-
-const STYLE_GUIDE_3 = loadStyleGuide();
 
 const STYLE_PRESETS = {
   guide_3_canonical: {
@@ -1019,7 +995,6 @@ export async function handleBrief(input: Record<string, unknown>): Promise<ApiRe
       model: MODEL,
       system_instruction: `You are the Sprite Studio Design Brief Extractor following these rules strictly:\n\n${rules}`,
       input: userMessage,
-      generation_config: { thinking_level: 'low' },
       store: false,
       response_format: {
         type: 'text',
@@ -1126,7 +1101,6 @@ Style Rules:\n${rules}`;
       model: MODEL,
       system_instruction: systemInstruction,
       input: userMessage,
-      generation_config: { thinking_level: 'low' },
       store: false,
       response_format: {
         type: 'text',
@@ -1274,7 +1248,6 @@ Rules:
         .filter(Boolean)
         .join('\n\n'),
       store: false,
-      generation_config: { thinking_level: 'low' },
       response_format: {
         type: 'text',
         mime_type: 'application/json',
