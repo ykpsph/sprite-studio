@@ -1,7 +1,28 @@
 export type StylePresetId = 'guide_3_canonical' | 'cyberpunk_iso' | 'twinstick_shooter';
-export type SizeTierOverride = 'auto' | '64x64' | '96x96' | '112x112';
-export type AssetCategory = 'character' | 'flying_creature' | 'quadruped' | 'prop' | 'tile';
-export type LocomotionKind = 'biped_walk' | 'wingbeat' | 'quadruped_trot' | 'hover_bob' | 'static';
+export type SizeTierOverride = 'auto' | '64x64' | '96x96' | '112x112' | '64x44';
+export type AssetCategory =
+  | 'character'
+  | 'flying_creature'
+  | 'quadruped'
+  | 'tree'
+  | 'rock'
+  | 'water'
+  | 'tile'
+  | 'house'
+  | 'gate'
+  | 'building'
+  | 'weapon'
+  | 'item'
+  | 'prop';
+export type LocomotionKind =
+  | 'biped_walk'
+  | 'wingbeat'
+  | 'quadruped_trot'
+  | 'hover_bob'
+  | 'sway'
+  | 'shimmer'
+  | 'gate_open'
+  | 'static';
 
 export interface PaletteRampDef {
   name: string;
@@ -40,11 +61,15 @@ export type RigMotionTag =
   | 'wing_r'
   | 'tail'
   | 'head'
-  | 'hover_fx';
+  | 'hover_fx'
+  | 'sway'
+  | 'shimmer'
+  | 'gate_door_l'
+  | 'gate_door_r';
 
 export interface RigPrimitive {
   id: string;
-  kind: 'ellipsoid' | 'capsule' | 'box' | 'membrane' | 'glow';
+  kind: 'ellipsoid' | 'capsule' | 'box' | 'cone' | 'diamond_tile' | 'membrane' | 'glow';
   ramp: string; // matches PaletteRampDef.name or hex
   emissive?: boolean;
   group: number;

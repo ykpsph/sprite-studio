@@ -317,6 +317,101 @@ class RigZBuffer {
     }
   }
 
+  drawCone(
+    center: Vec3, radii: Vec3,
+    ramp: readonly [RGB, RGB, RGB, RGB],
+    emissive: boolean,
+    group: number,
+  ): void {
+    const [cx, cy, cz] = center;
+    const rx = Math.max(0.8, radii[0]);
+    const ry = Math.max(0.8, radii[1]);
+    const h = Math.max(1.5, radii[2]);
+    const z0 = cz - h * 0.5;
+    const nH = Math.max(10, Math.min(44, Math.floor(h * 3.0)));
+    for (let ih = 0; ih <= nH; ih++) {
+      const t = ih / nH;
+      const rrX = rx * (1 - t * 0.96);
+      const rrY = ry * (1 - t * 0.96);
+      const z = z0 + t * h;
+      const nAng = Math.max(12, Math.floor(Math.max(rrX, rrY) * 8.5));
+      for (let ia = 0; ia < nAng; ia++) {
+        const ang = (2 * Math.PI * ia) / nAng;
+        const ca = Math.cos(ang);
+        const sa = Math.sin(ang);
+        const lx = cx + ca * rrX;
+        const ly = cy + sa * rrY;
+        const [nwx, nwy, nwz] = this.normalToWorld(ca * 0.85, sa * 0.85, 0.52);
+        const ndotl = nwx * LIGHT_DIR[0] + nwy * LIGHT_DIR[1] + nwz * LIGHT_DIR[2];
+        const col = emissive ? (ndotl > 0.2 ? ramp[0] : ramp[1]) : quantizeRamp(ramp, ndotl);
+        const [wx, wy, wz] = this.localToWorld(lx, ly, z);
+        this.plotWorld(wx, wy, wz, col, group, emissive, 0);
+      }
+    }
+  }
+
+  drawDiamondTile(
+    center: Vec3, size: Vec3,
+    ramp: readonly [RGB, RGB, RGB, RGB],
+    emissive: boolean,
+    group: number,
+    ripplePhase = 0,
+  ): void {
+    const [cx, cy, cz] = center;
+    const hw = Math.max(6, size[0] * 0.5);
+    const hh = Math.max(4, size[1] * 0.5);
+    const thick = Math.max(1, Math.min(8, size[2] || 2));
+    for (let py = -Math.ceil(hh); py <= Math.ceil(hh); py++) {
+      const maxX = Math.floor(hw * (1 - Math.abs(py) / hh));
+      for (let px = -maxX; px <= maxX; px++) {
+        const wave = ripplePhase !== 0 ? Math.sin(px * 0.35 + py * 0.45 + ripplePhase) : 0;
+        const edge = Math.abs(px) >= maxX - 1 || Math.abs(py) >= Math.ceil(hh) - 1;
+        const col = emissive
+          ? (wave > 0.45 ? ramp[0] : ramp[1])
+          : edge
+            ? ramp[2]
+            : wave > 0.6
+              ? ramp[0]
+              : wave < -0.55
+                ? ramp[2]
+                : ramp[1];
+        const sx = Math.round(this.ax + cx + px);
+        const sy = Math.round(this.ay + cy + py - cz * this.heightZ);
+        if (sx >= 0 && sx < this.w && sy >= 0 && sy < this.h) {
+          const idx = sy * this.w + sx;
+          const d = py * this.heightZ + cz * this.depthY;
+          if (d > this.depth[idx]) {
+            this.depth[idx] = d;
+            const ri = idx * 3;
+            this.rgb[ri] = col[0];
+            this.rgb[ri + 1] = col[1];
+            this.rgb[ri + 2] = col[2];
+            this.alpha[idx] = 255;
+            this.group[idx] = group;
+            this.isEmissive[idx] = emissive ? 1 : 0;
+          }
+        }
+        // Subtle extruded front rim on S edges
+        if (py >= 0 && (Math.abs(px) >= maxX - 1 || py === Math.floor(hh))) {
+          for (let ez = 1; ez <= thick; ez++) {
+            const ry = sy + ez;
+            if (sx >= 0 && sx < this.w && ry >= 0 && ry < this.h) {
+              const ridx = ry * this.w + sx;
+              if (this.alpha[ridx] === 0) {
+                const rri = ridx * 3;
+                this.rgb[rri] = ramp[3][0];
+                this.rgb[rri + 1] = ramp[3][1];
+                this.rgb[rri + 2] = ramp[3][2];
+                this.alpha[ridx] = 255;
+                this.group[ridx] = group;
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
   drawMembrane(
     root: Vec3, tipA: Vec3, tipB: Vec3,
     ramp: readonly [RGB, RGB, RGB, RGB],
@@ -469,6 +564,17 @@ function getMotionOffset(
   if (locomotion === 'hover_bob') {
     return [0, 0, s * 2.0];
   }
+  if (locomotion === 'sway' || motion === 'sway') {
+    return [s * 1.4, c * 0.6, Math.abs(s) * 0.4];
+  }
+  if (locomotion === 'shimmer' || motion === 'shimmer') {
+    return [0, 0, s * 0.45];
+  }
+  if (locomotion === 'gate_open') {
+    const openT = [0, 0.25, 0.55, 0.85, 1.0, 0.65, 0.2][frameIdx] ?? 0;
+    if (motion === 'gate_door_l') return [openT * 5.2, openT * 4.5, 0];
+    if (motion === 'gate_door_r') return [-openT * 5.2, openT * 4.5, 0];
+  }
   return [0, 0, 0];
 }
 
@@ -540,12 +646,16 @@ function renderRigFrame(
   zb.hoverZ = hoverZ;
   zb.lungeY = lungeY;
 
+  const hasDiamondTile = (rig.primitives || []).some((p) => p.kind === 'diamond_tile');
   const shadow = new PixelBuffer(frameW, frameH);
-  const sRx = Math.max(4, (rig.shadow_rx || 10) * shadowScale);
-  const sRy = Math.max(2, (rig.shadow_ry || 4.8) * shadowScale);
-  shadow.pxEllipse(anchorX + fx * lungeY * 0.4, anchorY + fy * lungeY * 0.3, sRx, sRy, SHADOW_COL);
+  if (!hasDiamondTile) {
+    const sRx = Math.max(4, (rig.shadow_rx || 10) * shadowScale);
+    const sRy = Math.max(2, (rig.shadow_ry || 4.8) * shadowScale);
+    shadow.pxEllipse(anchorX + fx * lungeY * 0.4, anchorY + fy * lungeY * 0.3, sRx, sRy, SHADOW_COL);
+  }
 
   const glowLayer = new PixelBuffer(frameW, frameH);
+  const ripplePhase = anim === 'move' ? ((frameIdx - 1) / 6.0) * Math.PI * 2 : 0;
 
   for (const prim of rig.primitives || []) {
     const ramp = resolveRamp(ramps, prim.ramp);
@@ -579,6 +689,17 @@ function renderRigFrame(
       zb.drawCapsule(p0, p1, prim.r0 ?? 1.5, prim.r1 ?? 1.2, ramp, em, grp);
     } else if (prim.kind === 'box' && prim.center && prim.size) {
       zb.drawBox([prim.center[0] + dx, prim.center[1] + dy, prim.center[2] + dz], prim.size, ramp, em, grp);
+    } else if (prim.kind === 'cone' && prim.center && prim.radii) {
+      zb.drawCone([prim.center[0] + dx, prim.center[1] + dy, prim.center[2] + dz], prim.radii, ramp, em, grp);
+    } else if (prim.kind === 'diamond_tile' && prim.center && prim.size) {
+      zb.drawDiamondTile(
+        prim.center,
+        prim.size,
+        ramp,
+        em,
+        grp,
+        rig.locomotion === 'shimmer' || prim.motion === 'shimmer' ? ripplePhase : 0,
+      );
     } else if (prim.kind === 'membrane' && prim.root && prim.tipA && prim.tipB) {
       zb.drawMembrane(
         prim.root,
@@ -614,10 +735,19 @@ export function buildPackFromRig(
   const ramps = buildRampLookup(rig);
 
   const isFlying = rig.locomotion === 'wingbeat';
+  const isSway = rig.locomotion === 'sway';
+  const isShimmer = rig.locomotion === 'shimmer';
+  const isGate = rig.locomotion === 'gate_open';
   const baseCols = 7;
   const baseColLabels = isFlying
     ? ['glide', 'fly_01', 'fly_02', 'fly_03', 'fly_04', 'fly_05', 'fly_06']
-    : ['idle', 'walk_01', 'walk_02', 'walk_03', 'walk_04', 'walk_05', 'walk_06'];
+    : isSway
+      ? ['idle', 'sway_01', 'sway_02', 'sway_03', 'sway_04', 'sway_05', 'sway_06']
+      : isShimmer
+        ? ['idle', 'rip_01', 'rip_02', 'rip_03', 'rip_04', 'rip_05', 'rip_06']
+        : isGate
+          ? ['closed', 'open_01', 'open_02', 'open_03', 'open', 'close_01', 'close_02']
+          : ['idle', 'walk_01', 'walk_02', 'walk_03', 'walk_04', 'walk_05', 'walk_06'];
 
   const baseCanvas = document.createElement('canvas');
   baseCanvas.width = frameW * baseCols;

@@ -122,11 +122,18 @@ export function App() {
   const filePrompts = useMemo(() => parseExamplePrompts(examplePromptsRaw), []);
   const quickPresets = useMemo(
     () => [
+      { id: 'PURPLE_TREE', text: 'a purple tree' },
+      { id: 'WATER_TILE', text: 'a shimmering water tile' },
+      { id: 'STONE_GATE', text: 'a stone dungeon gate' },
+      { id: 'WOOD_HOUSE', text: 'a small wooden house with a steep shingled roof' },
+      { id: 'MOSSY_ROCK', text: 'a mossy boulder rock' },
+      { id: 'GLOW_SWORD', text: 'a glowing emerald broadsword' },
       { id: 'GOBLIN_ARCHER', text: 'armored goblin archer with a glowing amber bow' },
       ...filePrompts,
     ],
     [filePrompts],
   );
+  const [silhouetteOnly, setSilhouetteOnly] = useState(false);
 
   // Saved custom generated sprite packs
   const [savedRecords, setSavedRecords] = useState<GeneratedAssetRecord[]>(loadSavedRecords);
@@ -162,11 +169,11 @@ export function App() {
   );
 
   // Generator workflow state
-  const [prompt, setPrompt] = useState('armored goblin archer with a glowing amber bow');
+  const [prompt, setPrompt] = useState('');
   const [stylePreset, setStylePreset] = useState<StylePresetId>('guide_3_canonical');
   const [sizeTier, setSizeTier] = useState<SizeTierOverride>('auto');
   const [stateWalk, setStateWalk] = useState(true);
-  const [stateAttack, setStateAttack] = useState(true);
+  const [stateAttack, setStateAttack] = useState(false);
   const [clarification, setClarification] = useState('');
   const [draftBrief, setDraftBrief] = useState<DesignBrief | null>(null);
   const [isBusy, setIsBusy] = useState(false);
@@ -473,9 +480,13 @@ export function App() {
 
       <div className="studio-body">
         <aside className="sidebar">
-          {savedRecords.length > 0 && (
-            <div>
-              <h2 className="section-label">Generated Sprites ({savedRecords.length})</h2>
+          <div>
+            <h2 className="section-label">Generated Sprites ({savedRecords.length})</h2>
+            {savedRecords.length === 0 ? (
+              <div className="empty-hint">
+                Your created sprites, items, weapons, tiles, trees, rocks, water, gates, and houses will appear here.
+              </div>
+            ) : (
               <div className="char-list">
                 {savedRecords.map((rec) => {
                   const pack = generatedPacks[rec.id];
@@ -505,59 +516,63 @@ export function App() {
                   );
                 })}
               </div>
-            </div>
-          )}
-
-          <div>
-            <h2 className="section-label">Reference Packs</h2>
-            <div className="char-list">
-              {refList.map((pack) => (
-                <button
-                  key={pack.id}
-                  type="button"
-                  className={`char-card ${selectedId === pack.id ? 'active' : ''}`}
-                  onClick={() => handleSelectPack(pack.id)}
-                >
-                  <div className="char-name">
-                    <span>{pack.name}</span>
-                    <span className="brand-sub">{pack.frameWidth}×{pack.frameHeight}</span>
-                  </div>
-                  <div className="char-meta">{pack.subtitle}</div>
-                  <span className="char-tag">{pack.styleTag}</span>
-                </button>
-              ))}
-            </div>
+            )}
           </div>
 
-          <div>
-            <h2 className="section-label">Active Asset Info</h2>
-            <div className="kv-list">
-              <span className="kv-key">Cell Size</span>
-              <span className="kv-val">{activePack.frameWidth}×{activePack.frameHeight} px</span>
-              <span className="kv-key">Anchor</span>
-              <span className="kv-val">({activePack.anchorX}, {activePack.anchorY})</span>
-              <span className="kv-key">Directions</span>
-              <span className="kv-val">8 (S..SE)</span>
-              <span className="kv-key">Frames</span>
-              <span className="kv-val">{audit.totalFrames} total</span>
-              <span className="kv-key">Clipping</span>
-              <span className={`kv-val ${audit.clippedFrames.length === 0 ? 'audit-ok' : 'audit-warn'}`}>
-                {audit.clippedFrames.length === 0 ? 'PASS (0)' : `${audit.clippedFrames.length} clipped`}
-              </span>
-            </div>
-          </div>
-
-          <div>
-            <h2 className="section-label">Palette Swatches</h2>
-            <div className="swatches">
-              {activePack.paletteSwatches.map((sw) => (
-                <div key={sw.name} className="swatch">
-                  <span className="swatch-dot" style={{ background: sw.hex }} />
-                  <span title={sw.hex}>{sw.name}</span>
+          {tab !== 'studio' && (
+            <>
+              <div>
+                <h2 className="section-label">Reference Packs</h2>
+                <div className="char-list">
+                  {refList.map((pack) => (
+                    <button
+                      key={pack.id}
+                      type="button"
+                      className={`char-card ${selectedId === pack.id ? 'active' : ''}`}
+                      onClick={() => handleSelectPack(pack.id)}
+                    >
+                      <div className="char-name">
+                        <span>{pack.name}</span>
+                        <span className="brand-sub">{pack.frameWidth}×{pack.frameHeight}</span>
+                      </div>
+                      <div className="char-meta">{pack.subtitle}</div>
+                      <span className="char-tag">{pack.styleTag}</span>
+                    </button>
+                  ))}
                 </div>
-              ))}
-            </div>
-          </div>
+              </div>
+
+              <div>
+                <h2 className="section-label">Active Asset Info</h2>
+                <div className="kv-list">
+                  <span className="kv-key">Cell Size</span>
+                  <span className="kv-val">{activePack.frameWidth}×{activePack.frameHeight} px</span>
+                  <span className="kv-key">Anchor</span>
+                  <span className="kv-val">({activePack.anchorX}, {activePack.anchorY})</span>
+                  <span className="kv-key">Directions</span>
+                  <span className="kv-val">8 (S..SE)</span>
+                  <span className="kv-key">Frames</span>
+                  <span className="kv-val">{audit.totalFrames} total</span>
+                  <span className="kv-key">Clipping</span>
+                  <span className={`kv-val ${audit.clippedFrames.length === 0 ? 'audit-ok' : 'audit-warn'}`}>
+                    {audit.clippedFrames.length === 0 ? 'PASS (0)' : `${audit.clippedFrames.length} clipped`}
+                  </span>
+                </div>
+              </div>
+
+              <div>
+                <h2 className="section-label">Palette Swatches</h2>
+                <div className="swatches">
+                  {activePack.paletteSwatches.map((sw) => (
+                    <div key={sw.name} className="swatch">
+                      <span className="swatch-dot" style={{ background: sw.hex }} />
+                      <span title={sw.hex}>{sw.name}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </>
+          )}
         </aside>
 
         <main className="main-pane">
@@ -569,7 +584,7 @@ export function App() {
                 <div className="field-group">
                   <textarea
                     className="prompt-textarea"
-                    placeholder="e.g. armored goblin archer with a glowing amber bow"
+                    placeholder="Describe any character, creature, item, weapon, tile, tree, rock, water, gate, or house… (e.g. a purple tree)"
                     value={prompt}
                     onChange={(e) => setPrompt(e.target.value)}
                   />
@@ -584,6 +599,7 @@ export function App() {
                           setDraftBrief(null);
                           setClarification('');
                           setInfoMsg('');
+                          setErrorMsg('');
                         }}
                       >
                         {p.id.replace(/^MY_CHARACTER_/, '').replace(/_/g, ' ')}
@@ -592,88 +608,98 @@ export function App() {
                   </div>
                 </div>
 
-                <div className="form-grid-2">
-                  <div className="field-group">
-                    <label className="field-label" htmlFor="stylePreset">Style Preset</label>
-                    <select
-                      id="stylePreset"
-                      className="select-input"
-                      value={stylePreset}
-                      onChange={(e) => setStylePreset(e.target.value as StylePresetId)}
-                    >
-                      <option value="guide_3_canonical">Guide 3 Canonical (Default)</option>
-                      <option value="cyberpunk_iso">Legacy #1: Cyberpunk Iso</option>
-                      <option value="twinstick_shooter">Legacy #2: Twin-Stick Shooter</option>
-                    </select>
+                <details className="details-toggle" style={{ marginBottom: 12 }}>
+                  <summary>Optional settings (style, size, animation states)</summary>
+                  <div className="form-grid-2">
+                    <div className="field-group">
+                      <label className="field-label" htmlFor="stylePreset">Style Preset</label>
+                      <select
+                        id="stylePreset"
+                        className="select-input"
+                        value={stylePreset}
+                        onChange={(e) => setStylePreset(e.target.value as StylePresetId)}
+                      >
+                        <option value="guide_3_canonical">Guide 3 Canonical (Default)</option>
+                        <option value="cyberpunk_iso">Legacy #1: Cyberpunk Iso</option>
+                        <option value="twinstick_shooter">Legacy #2: Twin-Stick Shooter</option>
+                      </select>
+                    </div>
+
+                    <div className="field-group">
+                      <label className="field-label" htmlFor="sizeTier">Size Tier</label>
+                      <select
+                        id="sizeTier"
+                        className="select-input"
+                        value={sizeTier}
+                        onChange={(e) => setSizeTier(e.target.value as SizeTierOverride)}
+                      >
+                        <option value="auto">Auto (recommended)</option>
+                        <option value="64x44">64×44 (ground / water tile)</option>
+                        <option value="64x64">64×64 (character / item / rock)</option>
+                        <option value="96x96">96×96 (tree / gate / house / winged)</option>
+                        <option value="112x112">112×112 (large building / boss)</option>
+                      </select>
+                    </div>
                   </div>
 
-                  <div className="field-group">
-                    <label className="field-label" htmlFor="sizeTier">Size Tier</label>
-                    <select
-                      id="sizeTier"
-                      className="select-input"
-                      value={sizeTier}
-                      onChange={(e) => setSizeTier(e.target.value as SizeTierOverride)}
-                    >
-                      <option value="auto">Auto (Guide 3 default)</option>
-                      <option value="64x64">64×64 (anchor 32,54)</option>
-                      <option value="96x96">96×96 (winged / large)</option>
-                      <option value="112x112">112×112 (boss)</option>
-                    </select>
+                  <div className="field-group" style={{ marginBottom: 4 }}>
+                    <span className="field-label">Animation Hints</span>
+                    <div className="checks-row">
+                      <label className="check-label">
+                        <input type="checkbox" checked disabled /> Idle / Base
+                      </label>
+                      <label className="check-label">
+                        <input type="checkbox" checked={stateWalk} onChange={(e) => setStateWalk(e.target.checked)} />
+                        Motion (walk / sway / ripple / open)
+                      </label>
+                      <label className="check-label">
+                        <input type="checkbox" checked={stateAttack} onChange={(e) => setStateAttack(e.target.checked)} />
+                        Attack Sheet (creatures)
+                      </label>
+                    </div>
                   </div>
-                </div>
-
-                <div className="field-group">
-                  <span className="field-label">Animation States</span>
-                  <div className="checks-row">
-                    <label className="check-label">
-                      <input type="checkbox" checked disabled /> Idle / Glide
-                    </label>
-                    <label className="check-label">
-                      <input type="checkbox" checked={stateWalk} onChange={(e) => setStateWalk(e.target.checked)} />
-                      Walk / Fly (6f)
-                    </label>
-                    <label className="check-label">
-                      <input type="checkbox" checked={stateAttack} onChange={(e) => setStateAttack(e.target.checked)} />
-                      Attack Sheet (6f)
-                    </label>
-                  </div>
-                </div>
+                </details>
 
                 {draftBrief?.missing_critical_question?.trim() && (
                   <div className="field-group">
                     <div className="status-banner question">
-                      <strong>Clarification:</strong> {draftBrief.missing_critical_question}
+                      {draftBrief.missing_critical_question}
                     </div>
                     <input
                       className="text-input"
-                      placeholder="Type your answer and re-extract or generate…"
+                      placeholder="Type your answer here…"
                       value={clarification}
                       onChange={(e) => setClarification(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' && !isBusy && clarification.trim()) {
+                          void handleQuickGenerate();
+                        }
+                      }}
                     />
                   </div>
                 )}
 
                 <div className="toolbar-group" style={{ marginTop: 6 }}>
-                  <button type="button" className="btn" disabled={isBusy} onClick={handleExtractBrief}>
-                    1. Extract Brief
-                  </button>
                   <button
                     type="button"
                     className="btn primary"
                     disabled={isBusy}
                     onClick={handleQuickGenerate}
                   >
-                    {isBusy ? busyLabel || 'Working…' : 'Generate generate_*.py + Sprite'}
+                    {isBusy
+                      ? busyLabel || 'Working…'
+                      : draftBrief?.missing_critical_question?.trim()
+                        ? 'Answer & Generate'
+                        : 'Generate'}
                   </button>
-                  {draftBrief && (
+                  {draftBrief && !draftBrief.missing_critical_question?.trim() && (
                     <button
                       type="button"
                       className="btn active"
                       disabled={isBusy}
                       onClick={() => handleGenerateFromBrief()}
                     >
-                      2. Compile Approved Brief
+                      Re-compile
                     </button>
                   )}
                 </div>
@@ -690,15 +716,63 @@ export function App() {
                 )}
               </section>
 
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-                <section className="card-box">
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 12 }}>
-                    <h2 className="section-label" style={{ margin: 0 }}>
-                      Stage 3a Preview: {activePack.name} (S + SW Idle)
-                    </h2>
-                    <div className="toolbar-group">
-                      {activeRecord && (
-                        <>
+              <section className="card-box">
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 12 }}>
+                  <h2 className="section-label" style={{ margin: 0 }}>
+                    Silhouette
+                  </h2>
+                  <div className="toolbar-group">
+                    <button
+                      type="button"
+                      className={`btn ${!silhouetteOnly ? 'active' : ''}`}
+                      onClick={() => setSilhouetteOnly(false)}
+                    >
+                      Shaded
+                    </button>
+                    <button
+                      type="button"
+                      className={`btn ${silhouetteOnly ? 'active' : ''}`}
+                      onClick={() => setSilhouetteOnly(true)}
+                    >
+                      Pure Silhouette
+                    </button>
+                  </div>
+                </div>
+
+                {activeRecord || savedRecords.length === 0 ? (
+                  <>
+                    <div className="preview-pair">
+                      {sIdleFrame && (
+                        <div className="preview-tile">
+                          <CanvasView
+                            canvas={sIdleFrame}
+                            scale={activePack.frameWidth >= 96 ? 2 : 3}
+                            className={`pixel-canvas ${silhouetteOnly ? 'silhouette-img' : ''}`}
+                          />
+                          <span>{activePack.name} · S</span>
+                        </div>
+                      )}
+                      {swIdleFrame && (
+                        <div className="preview-tile">
+                          <CanvasView
+                            canvas={swIdleFrame}
+                            scale={activePack.frameWidth >= 96 ? 2 : 3}
+                            className={`pixel-canvas ${silhouetteOnly ? 'silhouette-img' : ''}`}
+                          />
+                          <span>SW</span>
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="toolbar-group" style={{ marginTop: 14, justifyContent: 'space-between' }}>
+                      <span className="brand-sub">
+                        {activePack.frameWidth}×{activePack.frameHeight} ·{' '}
+                        <strong className={audit.clippedFrames.length === 0 ? 'audit-ok' : 'audit-warn'}>
+                          {audit.clippedFrames.length === 0 ? 'Clean margins' : `${audit.clippedFrames.length} clipped`}
+                        </strong>
+                      </span>
+                      <div className="toolbar-group">
+                        {activeRecord && (
                           <button
                             type="button"
                             className="btn primary"
@@ -706,98 +780,34 @@ export function App() {
                           >
                             Download {activeRecord.pythonFilename}
                           </button>
-                          <button type="button" className="btn" onClick={() => setTab('python')}>
-                            View Script
-                          </button>
-                        </>
-                      )}
-                      <button type="button" className="btn" onClick={() => setTab('animator')}>
-                        Open Animator
-                      </button>
-                      <button type="button" className="btn" disabled={isBusy} onClick={handleRunVisionQA}>
-                        Run Vision QA
-                      </button>
+                        )}
+                        <button
+                          type="button"
+                          className="btn"
+                          onClick={() => downloadCanvasPng(activeSheet.canvas, activeSheet.file)}
+                        >
+                          Sheet PNG
+                        </button>
+                        <button
+                          type="button"
+                          className="btn"
+                          onClick={() => setTab('animator')}
+                        >
+                          Animator
+                        </button>
+                      </div>
                     </div>
+                  </>
+                ) : (
+                  <div className="empty-hint">
+                    Select a generated sprite from the left or create a new one.
                   </div>
-
-                  <div className="preview-pair">
-                    {sIdleFrame && (
-                      <div className="preview-tile">
-                        <CanvasView canvas={sIdleFrame} scale={activePack.frameWidth >= 96 ? 2 : 3} />
-                        <span>S idle ({activePack.frameWidth}×{activePack.frameHeight})</span>
-                      </div>
-                    )}
-                    {swIdleFrame && (
-                      <div className="preview-tile">
-                        <CanvasView canvas={swIdleFrame} scale={activePack.frameWidth >= 96 ? 2 : 3} />
-                        <span>SW idle</span>
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="toolbar-group" style={{ marginTop: 12, justifyContent: 'space-between' }}>
-                    <span className="brand-sub">
-                      Body bbox: x=[{audit.bbox.minX}..{audit.bbox.maxX}], y=[{audit.bbox.minY}..{audit.bbox.maxY}] ·{' '}
-                      <strong className={audit.clippedFrames.length === 0 ? 'audit-ok' : 'audit-warn'}>
-                        {audit.clippedFrames.length === 0 ? 'No clipping' : `${audit.clippedFrames.length} clipped`}
-                      </strong>
-                    </span>
-                    <div className="toolbar-group">
-                      <button
-                        type="button"
-                        className="btn"
-                        onClick={() => downloadCanvasPng(activeSheet.canvas, activeSheet.file)}
-                      >
-                        Sheet PNG
-                      </button>
-                      <button
-                        type="button"
-                        className="btn"
-                        onClick={() => downloadJson(activePack.manifest, `${activePack.manifest.asset}_manifest.json`)}
-                      >
-                        manifest.json
-                      </button>
-                    </div>
-                  </div>
-                </section>
-
-                {(draftBrief || activeRecord?.brief) && (() => {
-                  const b = draftBrief ?? activeRecord!.brief;
-                  return (
-                    <section className="card-box">
-                      <h2 className="section-label">Design Brief (Guide 3 Section 7)</h2>
-                      <div className="kv-list" style={{ marginBottom: 10 }}>
-                        <span className="kv-key">Asset Name</span>
-                        <span className="kv-val">{b.asset_name}</span>
-                        <span className="kv-key">Category</span>
-                        <span className="kv-val">{b.category}</span>
-                        <span className="kv-key">Cell / Anchor</span>
-                        <span className="kv-val">{b.frame_size.join('×')} @ ({b.anchor_pixels.join(', ')})</span>
-                        <span className="kv-key">States</span>
-                        <span className="kv-val">{b.states.join(', ')}</span>
-                        <span className="kv-key">Silhouette</span>
-                        <span className="kv-val" style={{ textAlign: 'left', fontFamily: 'inherit' }}>{b.silhouette_notes}</span>
-                      </div>
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-                        {(b.palettes || []).map((pal) => (
-                          <div key={pal.name} className="ramp-row">
-                            <span>{pal.name}{pal.emissive ? ' (glow)' : ''}</span>
-                            <div className="ramp-swatches">
-                              {pal.colors.map((hex, i) => (
-                                <span key={`${pal.name}-${i}`} className="ramp-chip" style={{ background: hex }} title={hex} />
-                              ))}
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    </section>
-                  );
-                })()}
+                )}
 
                 {qaResult && (
-                  <section className="card-box">
+                  <div style={{ marginTop: 16 }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-                      <h2 className="section-label" style={{ margin: 0 }}>Vision QA Audit (8-Point Checklist)</h2>
+                      <h3 className="section-label" style={{ margin: 0 }}>Vision QA Audit</h3>
                       <span className={`qa-badge ${qaResult.overall}`}>{qaResult.overall}</span>
                     </div>
                     <p className="brand-sub" style={{ marginTop: 0 }}>{qaResult.summary}</p>
@@ -812,32 +822,9 @@ export function App() {
                         </div>
                       ))}
                     </div>
-                    {qaResult.repair_hint && activeRecord && (
-                      <div className="toolbar-group" style={{ marginTop: 10 }}>
-                        <button
-                          type="button"
-                          className="btn primary"
-                          disabled={isBusy}
-                          onClick={async () => {
-                            setDraftBrief(activeRecord.brief);
-                            setIsBusy(true);
-                            try {
-                              await callCompileSprite(activeRecord.brief, qaResult.repair_hint);
-                            } catch (err) {
-                              setErrorMsg(err instanceof Error ? err.message : String(err));
-                            } finally {
-                              setIsBusy(false);
-                              setBusyLabel('');
-                            }
-                          }}
-                        >
-                          Auto-Repair & Re-Generate
-                        </button>
-                      </div>
-                    )}
-                  </section>
+                  </div>
                 )}
-              </div>
+              </section>
             </div>
           )}
 
@@ -869,7 +856,7 @@ export function App() {
               ) : (
                 <div className="card-box">
                   <p className="brand-sub" style={{ marginTop: 0 }}>
-                    No generated Python script is active for this reference pack. Go to <strong>Create Sprite</strong>, type a description (like <em>"armored goblin archer with a glowing amber bow"</em>), and click <strong>Generate generate_*.py + Sprite</strong>.
+                    No generated Python script is active for this reference pack. Go to <strong>Create Sprite</strong>, type a description (like <em>"armored goblin archer with a glowing amber bow"</em>), and click <strong>Generate</strong>.
                   </p>
                   <button type="button" className="btn primary" onClick={() => setTab('studio')}>
                     Go to Create Sprite
