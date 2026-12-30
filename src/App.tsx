@@ -75,6 +75,27 @@ function loadSavedRecords(): GeneratedAssetRecord[] {
   }
 }
 
+async function readJsonResponse(resp: Response, fallbackLabel: string): Promise<Record<string, any>> {
+  const raw = await resp.text();
+  if (!raw.trim()) {
+    throw new Error(`${fallbackLabel} returned an empty response (HTTP ${resp.status}).`);
+  }
+  try {
+    return JSON.parse(raw) as Record<string, any>;
+  } catch {
+    const looksHtml = raw.trimStart().startsWith('<');
+    if (looksHtml) {
+      if (resp.status === 502 || resp.status === 504) {
+        throw new Error(`${fallbackLabel} timed out on the server (HTTP ${resp.status}). Try a smaller/simpler prompt or retry.`);
+      }
+      throw new Error(
+        `API route returned HTML instead of JSON (HTTP ${resp.status}). Make sure the latest changes (netlify.toml and netlify/functions) are deployed and GEMINI_API_KEY is set.`,
+      );
+    }
+    throw new Error(`${fallbackLabel} returned invalid JSON (HTTP ${resp.status}).`);
+  }
+}
+
 function CanvasView({ canvas, scale = 1, className = 'pixel-canvas' }: { canvas: HTMLCanvasElement; scale?: number; className?: string }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
@@ -258,7 +279,7 @@ export function App() {
         clarification,
       }),
     });
-    const data = await resp.json();
+    const data = await readJsonResponse(resp, 'Brief extraction');
     if (!resp.ok) {
       throw new Error(data.error || `Brief extraction failed (${resp.status})`);
     }
@@ -279,7 +300,7 @@ export function App() {
         repairFeedback,
       }),
     });
-    const data = await resp.json();
+    const data = await readJsonResponse(resp, 'Sprite compilation');
     if (!resp.ok) {
       throw new Error(data.error || `Sprite compilation failed (${resp.status})`);
     }
@@ -375,7 +396,7 @@ export function App() {
           brief: activeRecord?.brief ?? activePack.manifest,
         }),
       });
-      const data = await resp.json();
+      const data = await readJsonResponse(resp, 'Vision QA');
       if (!resp.ok) {
         throw new Error(data.error || `Vision QA failed (${resp.status})`);
       }
@@ -422,7 +443,7 @@ export function App() {
           count,
         }),
       });
-      const data = await resp.json();
+      const data = await readJsonResponse(resp, 'Variant generation');
       if (!resp.ok) {
         throw new Error(data.error || `Variant generation failed (${resp.status})`);
       }
