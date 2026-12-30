@@ -29,7 +29,15 @@ const STYLE_GUIDE_3 = loadStyleGuide();
 const STYLE_PRESETS = {
   guide_3_canonical: {
     label: 'Guide 3 Canonical (Default)',
-    rules: `CANONICAL DEFAULT — ART_STYLE_GUIDE_3.md:\n- Projection: High 3/4 top-down (~45-50 deg elevation), DEPTH_Y = 0.68, HEIGHT_Z = 0.85.\n- Standard cell: 64x64 px, anchor [32, 54]. Large/winged/boss: 96x96 (anchor [48, 82]) or 112x112 (anchor [56, 98]). Document any size_exception.\n- Outer outline: 1px #11131C on body/weapon ONLY (never on ground shadow or translucent glow/mist).\n- Ground contact shadow: #0A0C12 at ~40% alpha (102/255).\n- Lighting: upper-left-front key light, stepped 4-stop ramps (light, mid, shade, dark). No AA/blur.\n- Directions (row order): S, SW, W, NW, N, NE, E, SE.\n- Default animation: col 0 = idle (or glide), cols 1-6 = 6-frame locomotion (9 FPS). Optional separate attack sheet (6 frames, 12 FPS).\n\nFull reference:\n${STYLE_GUIDE_3.slice(0, 4500)}`,
+    rules: `CANONICAL DEFAULT — ART_STYLE_GUIDE_3.md:
+- Projection: High 3/4 top-down (~45-50 deg elevation), DEPTH_Y = 0.68, HEIGHT_Z = 0.85.
+- Standard cell: 64x64 px, anchor [32, 54]. Flat ground/water tiles: 64x44 px, anchor [32, 22]. Large/winged/trees/gates/houses: 96x96 (anchor [48, 82]) or 112x112 (anchor [56, 98]). Document any size_exception.
+- Outer outline: 1px #11131C on body/weapon ONLY (never on ground shadow or translucent glow/mist).
+- Ground contact shadow: #0A0C12 at ~40% alpha (102/255), skipped on flat ground/water tiles.
+- Lighting: upper-left-front key light (-0.60, 0.28, 0.75), stepped 4-stop ramps (light, mid, shade, dark). No AA/blur.
+- Directions (row order): S, SW, W, NW, N, NE, E, SE.
+- Default animation: col 0 = idle (or glide), cols 1-6 = 6-frame locomotion (9 FPS). Optional separate attack sheet (6 frames, 12 FPS).
+- Keep clean transparent margins; never clip limbs/wings/props at frame edges.`,
   },
   cyberpunk_iso: {
     label: 'Legacy Preset #1: Cyberpunk Iso',
@@ -167,10 +175,6 @@ const GENERATE_SCHEMA = {
   type: 'object',
   properties: {
     python_filename: { type: 'string', description: 'e.g. generate_purple_tree.py' },
-    python_code: {
-      type: 'string',
-      description: 'Complete self-contained runnable Python 3 script using numpy and Pillow (PIL) implementing the ZBuffer renderer, appropriate directions/states, contact sheets, turntable, manifest.json, and clipping audit.',
-    },
     rig: {
       type: 'object',
       properties: {
@@ -220,7 +224,7 @@ const GENERATE_SCHEMA = {
       required: ['locomotion', 'has_attack', 'hover_z', 'shadow_rx', 'shadow_ry', 'depth_y', 'height_z', 'outline_hex', 'palettes', 'primitives'],
     },
   },
-  required: ['python_filename', 'python_code', 'rig'],
+  required: ['python_filename', 'rig'],
 };
 
 const QA_SCHEMA = {
@@ -283,6 +287,7 @@ function buildVariantsPythonScript(
   brief: Record<string, unknown>,
   rig: Record<string, unknown>,
   variants: { id: string; name: string; slug: string; palettes: { name: string; colors: string[]; emissive?: boolean }[] }[],
+  scriptFilename?: string,
 ): string {
   const frameSize = Array.isArray(brief.frame_size) ? brief.frame_size : [64, 64];
   const anchorPixels = Array.isArray(brief.anchor_pixels) ? brief.anchor_pixels : [32, 54];
@@ -291,6 +296,7 @@ function buildVariantsPythonScript(
   const anchorX = Math.max(0, Math.min(frameW - 1, Math.round(Number(anchorPixels[0]) || Math.floor(frameW / 2))));
   const anchorY = Math.max(0, Math.min(frameH - 1, Math.round(Number(anchorPixels[1]) || frameH - 10)));
   const fps = Math.max(1, Math.min(24, Math.round(Number(brief.recommended_fps) || 9)));
+  const outFilename = scriptFilename || `generate_${assetName}_${variants.length}_variants.py`;
 
   const rigJson = escapePythonTripleSingle(JSON.stringify(rig, null, 2));
   const variantsJson = escapePythonTripleSingle(JSON.stringify(variants, null, 2));
@@ -299,11 +305,11 @@ function buildVariantsPythonScript(
 
   return `#!/usr/bin/env python3
 """
-Sprite Studio — Multi-Color Variants Generator
+Sprite Studio — ${variants.length === 1 ? 'Procedural Sprite Generator' : 'Multi-Color Variants Generator'}
 Asset: ${displaySafe} (${assetName})
 Variants: ${variants.length} (${variants.map((v) => v.name).join(', ')})
 
-Generates the EXACT same 3D Z-buffer geometry for all ${variants.length} color variants:
+Generates the EXACT same 3D Z-buffer geometry for all ${variants.length} color variant(s):
   - variants/<slug>/${assetName}_<slug>_sheet.png   (8 directions x 7 frames)
   - variants/<slug>/${assetName}_<slug>_attack_sheet.png (if has_attack is true)
   - variants/<slug>/frames/*.png
@@ -312,7 +318,7 @@ Generates the EXACT same 3D Z-buffer geometry for all ${variants.length} color v
 
 Usage:
   pip install numpy pillow
-  python3 generate_${assetName}_${variants.length}_variants.py
+  python3 ${outFilename}
 """
 
 import json
@@ -1013,6 +1019,7 @@ export async function handleBrief(input: Record<string, unknown>): Promise<ApiRe
       model: MODEL,
       system_instruction: `You are the Sprite Studio Design Brief Extractor following these rules strictly:\n\n${rules}`,
       input: userMessage,
+      generation_config: { thinking_level: 'low' },
       store: false,
       response_format: {
         type: 'text',
@@ -1091,41 +1098,26 @@ export async function handleGenerate(input: Record<string, unknown>): Promise<Ap
               ? `PROP / ROCK / WEAPON / ITEM ASSET: Ground rocks/props cleanly at z=0 with crisp faceted boxes/ellipsoids/cones. For weapons/items, orient clearly so silhouette reads unmistakably at 1x zoom with crisp bevel highlights and optional emissive core.`
               : `CHARACTER / CREATURE ASSET: Compose 16-34 primitives with proper motion tags (leg_l, leg_r, arm_l, arm_r, weapon_r, weapon_l, wing_l, wing_r, head, tail, bob, hover_fx, fixed) for readable walk/fly/attack animation.`;
 
-    const systemInstruction = `You are the Sprite Studio Asset Compiler. You convert an approved Design Brief JSON into BOTH:
-1. A COMPLETE, SELF-CONTAINED, RUNNABLE Python 3 script named \`generate_${assetName}.py\` using ONLY standard library + numpy + Pillow (PIL).
-   It MUST implement the repository's exact Z-buffer procedural pixel-art renderer architecture:
-   - Constants: ASSET_NAME = "${assetName}", FRAME_W = ${frameW}, FRAME_H = ${frameH}, ANCHOR_X = ${anchorX}, ANCHOR_Y = ${anchorY}
-   - DIRECTIONS = ["S", "SW", "W", "NW", "N", "NE", "E", "SE"] with DIR_VECTORS
-   - Projection: DEPTH_Y = ${stylePreset === 'cyberpunk_iso' ? '0.50' : '0.68'}, HEIGHT_Z = ${stylePreset === 'cyberpunk_iso' ? '0.90' : '0.85'}
-   - Key light: LIGHT_DIR = normalize((-0.60, 0.28, 0.75))
-   - OUTLINE = (17, 19, 28, 255) (#11131C), SHADOW_COL = (10, 12, 18, 102)
-   - Stepped 4-stop ramps (quantize_ramp thresholds: >=0.56 light, >=0.14 mid, >=-0.28 shade, else dark)
-   - ZBuffer class with local_to_world (L=(fy,-fx), F=(fx,fy)), normal_to_world, project, plot_world, draw_ellipsoid, draw_capsule, draw_box, draw_cone, draw_diamond_tile, draw_membrane_fan, to_outlined_image (depth crease pass skipping emissive pixels + 1px #11131C outer contour on body ONLY)
-   - draw_ground_shadow(...) on a separate translucent layer without outline
-   - Rich custom shaders matching the prompt (bark, foliage leaves, stone masonry, shingles, rippling water, metal armor, glowing runes/eyes/weapons)
-   - Exports frames/*.png, ${assetName}_sheet.png, manifest.json, previews/contact_sheet_dark_2x.png, previews/contact_sheet_dark_1x.png, previews/direction_turntable_3x.png
-   - Runs a bounding-box clipping audit across all frames printing bbox and clipped count!
-   - IMPORTANT: Write clean, syntactically valid Python with NO placeholders, NO "# TODO", NO ellipses. Make sure the script runs directly via \`python3 generate_${assetName}.py\`.
-
-2. A matching declarative 3D \`rig\` JSON object so the web app can immediately render the exact 3D procedural sprite in the browser across all 8 directions and animation frames using the SAME ZBuffer math!
-   CRITICAL COORDINATE SYSTEM & SCALE FOR \`rig.primitives\`:
-   - Ground contact plane is z = 0. Anchor (0, 0, 0) projects to (${anchorX}, ${anchorY}).
-   - Local axes: +Y = forward, +X = left, +Z = UP.
-   - Camera: sy = ANCHOR_Y + wy * DEPTH_Y - wz * HEIGHT_Z.
-   - Cell budget: ${frameW}x${frameH} px (anchor [${anchorX}, ${anchorY}]). Vertical budget z = 0 to ${isTileOrWater ? 12 : Math.round(((anchorY - 6) / 0.85) * 0.90)}; horizontal spread within ±${Math.floor(frameW * 0.43)} px so nothing clips!
-   - Available primitive kinds: \`ellipsoid\`, \`capsule\`, \`box\`, \`cone\` (uses center, radii [rx, ry, height], base at center.z - height/2 pointing +Z), \`diamond_tile\` (uses center, size [tileW, tileH, thickness]), \`membrane\`, \`glow\`.
-   - ${categoryGuidance}
-   - Remember: \`rig.palettes\` names MUST match every primitive's \`ramp\` string. Each ramp has 4 hex strings [light, mid, shade, dark]. Set \`emissive: true\` on glowing runes, eyes, fire, water sparkles, or magic effects.
-   - ${locomotionHint}
-   - Set has_attack to ${wantsAttack ? 'true' : 'false'}.
+    const systemInstruction = `You are the Sprite Studio 3D Rig Compiler. Convert an approved Design Brief JSON into a rich, crisp declarative 3D \`rig\` JSON object so the app can render the exact procedural pixel-art sprite across all 8 directions and generate its runnable \`generate_${assetName}.py\` script!
+CRITICAL COORDINATE SYSTEM & SCALE FOR \`rig.primitives\`:
+- Ground contact plane is z = 0. Anchor (0, 0, 0) projects to (${anchorX}, ${anchorY}).
+- Local axes: +Y = forward, +X = left, +Z = UP.
+- Camera: sy = ANCHOR_Y + wy * DEPTH_Y - wz * HEIGHT_Z.
+- Cell budget: ${frameW}x${frameH} px (anchor [${anchorX}, ${anchorY}]). Vertical budget z = 0 to ${isTileOrWater ? 12 : Math.round(((anchorY - 6) / 0.85) * 0.90)}; horizontal spread within ±${Math.floor(frameW * 0.43)} px so nothing clips!
+- Available primitive kinds: \`ellipsoid\`, \`capsule\`, \`box\`, \`cone\` (uses center, radii [rx, ry, height], base at center.z - height/2 pointing +Z), \`diamond_tile\` (uses center, size [tileW, tileH, thickness]), \`membrane\`, \`glow\`.
+- ${categoryGuidance}
+- Remember: \`rig.palettes\` names MUST match every primitive's \`ramp\` string. Each ramp has 4 hex strings [light, mid, shade, dark]. Set \`emissive: true\` on glowing runes, eyes, fire, water sparkles, or magic effects.
+- ${locomotionHint}
+- Set has_attack to ${wantsAttack ? 'true' : 'false'}.
+- Return python_filename as "generate_${assetName}.py".
 
 Style Rules:\n${rules}`;
 
     const userMessage = [
       `Original Prompt: ${prompt}`,
       `Approved Design Brief:\n${JSON.stringify(brief, null, 2)}`,
-      repairFeedback ? `QA REPAIR FEEDBACK (fix these issues in both python_code and rig):\n${repairFeedback}` : '',
-      'Output valid JSON matching the schema with both complete runnable python_code and detailed 3D rig primitives.',
+      repairFeedback ? `QA REPAIR FEEDBACK (fix these issues in rig):\n${repairFeedback}` : '',
+      'Output valid JSON matching the schema with detailed 3D rig primitives.',
     ]
       .filter(Boolean)
       .join('\n\n');
@@ -1134,6 +1126,7 @@ Style Rules:\n${rules}`;
       model: MODEL,
       system_instruction: systemInstruction,
       input: userMessage,
+      generation_config: { thinking_level: 'low' },
       store: false,
       response_format: {
         type: 'text',
@@ -1144,12 +1137,37 @@ Style Rules:\n${rules}`;
 
     const text = interaction.output_text?.trim();
     if (!text) {
-      return { status: 502, body: { error: 'Gemini returned an empty response while compiling the sprite script.' } };
+      return { status: 502, body: { error: 'Gemini returned an empty response while compiling the sprite rig.' } };
     }
     const result = JSON.parse(text);
     const pyName = String(result.python_filename || `generate_${assetName}.py`).replace(/[^a-zA-Z0-9_.-]/g, '_');
-    result.python_filename = pyName.endsWith('.py') ? pyName : `${pyName}.py`;
-    return { status: 200, body: result };
+    const pythonFilename = pyName.endsWith('.py') ? pyName : `${pyName}.py`;
+    const rigObj = (result.rig ?? {}) as Record<string, unknown>;
+    const displayName = String(brief.display_name || assetName);
+    const basePalettes = Array.isArray(rigObj.palettes) ? rigObj.palettes : [];
+    const pythonCode = buildVariantsPythonScript(
+      assetName,
+      displayName,
+      brief,
+      rigObj,
+      [
+        {
+          id: 'original',
+          name: displayName,
+          slug: assetName,
+          palettes: basePalettes,
+        },
+      ],
+      pythonFilename,
+    );
+    return {
+      status: 200,
+      body: {
+        python_filename: pythonFilename,
+        python_code: pythonCode,
+        rig: rigObj,
+      },
+    };
   } catch (err) {
     return sanitizeJsonError(err);
   }
@@ -1256,6 +1274,7 @@ Rules:
         .filter(Boolean)
         .join('\n\n'),
       store: false,
+      generation_config: { thinking_level: 'low' },
       response_format: {
         type: 'text',
         mime_type: 'application/json',
