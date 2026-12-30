@@ -85,8 +85,11 @@ async function readJsonResponse(resp: Response, fallbackLabel: string): Promise<
   } catch {
     const looksHtml = raw.trimStart().startsWith('<');
     if (looksHtml) {
-      if (resp.status === 502 || resp.status === 504) {
-        throw new Error(`${fallbackLabel} timed out on the server (HTTP ${resp.status}). Try a smaller/simpler prompt or retry.`);
+      if (resp.status === 504) {
+        throw new Error(`${fallbackLabel} timed out on the server (HTTP 504). Try retrying or using a faster host.`);
+      }
+      if (resp.status === 502) {
+        throw new Error(`${fallbackLabel} hit a server gateway error (HTTP 502). Check Netlify Functions logs for details.`);
       }
       throw new Error(
         `API route returned HTML instead of JSON (HTTP ${resp.status}). Make sure the latest changes (netlify.toml and netlify/functions) are deployed and GEMINI_API_KEY is set.`,
