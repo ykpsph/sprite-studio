@@ -1,5 +1,17 @@
 export type StylePresetId = 'guide_3_canonical' | 'cyberpunk_iso' | 'twinstick_shooter';
 export type SizeTierOverride = 'auto' | '64x64' | '96x96' | '112x112' | '64x44';
+export type AssetMode = 'world_asset' | 'hero' | 'creature';
+export type ProjectileStyle = 'fireball' | 'bullet' | 'energy_bolt' | 'arrow' | 'acid_orb' | 'shard';
+
+export interface ProjectileSpec {
+  name: string;
+  display_name: string;
+  style: ProjectileStyle;
+  size: number;
+  fps: number;
+  launch_z: number;
+  colors: [string, string, string, string]; // [core, highlight, main, outer/trail]
+}
 export type AssetCategory =
   | 'character'
   | 'flying_creature'
@@ -45,6 +57,8 @@ export interface DesignBrief {
   parts: string[];
   states: string[];
   recommended_fps: number;
+  asset_mode?: AssetMode;
+  projectile?: ProjectileSpec | null;
   missing_critical_question?: string;
 }
 
@@ -102,6 +116,7 @@ export interface ProceduralRig {
   outline_hex: string;
   palettes: PaletteRampDef[];
   primitives: RigPrimitive[];
+  projectile?: ProjectileSpec | null;
   notes?: string[];
 }
 
@@ -124,6 +139,7 @@ export interface GeneratedAssetRecord {
   id: string;
   createdAt: string;
   prompt: string;
+  assetMode?: AssetMode;
   stylePreset: StylePresetId;
   sizeTier: SizeTierOverride;
   brief: DesignBrief;

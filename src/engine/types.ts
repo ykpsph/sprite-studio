@@ -34,6 +34,8 @@ export interface SpriteSheetMeta {
   }[];
   width: number;
   height: number;
+  frameWidth?: number;
+  frameHeight?: number;
   canvas: HTMLCanvasElement;
   frames: Map<string, HTMLCanvasElement>;
 }

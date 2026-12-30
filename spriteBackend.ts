@@ -74,11 +74,36 @@ const ALL_LOCOMOTIONS = [
   'static',
 ];
 
+const ALL_ASSET_MODES = ['world_asset', 'hero', 'creature'];
+const ALL_PROJECTILE_STYLES = ['fireball', 'bullet', 'energy_bolt', 'arrow', 'acid_orb', 'shard'];
+
+const PROJECTILE_SCHEMA = {
+  type: 'object',
+  description: 'Ranged projectile spec when the hero or creature shoots bullets, fireballs, arrows, bolts, acid orbs, or shards. Omit or set null for melee-only units and static world assets.',
+  properties: {
+    name: { type: 'string', description: 'lowercase_snake_case slug, e.g. rifle_bullet or fireball' },
+    display_name: { type: 'string', description: 'Human readable name, e.g. Rifle Bullet or Fireball' },
+    style: { type: 'string', enum: ALL_PROJECTILE_STYLES },
+    size: { type: 'integer', description: 'Standalone projectile cell size in px (default 32)' },
+    fps: { type: 'integer', description: 'Projectile animation FPS (default 14)' },
+    launch_z: { type: 'number', description: 'Local height z where the projectile spawns during attack frames (e.g. 20-32)' },
+    colors: {
+      type: 'array',
+      items: { type: 'string' },
+      minItems: 4,
+      maxItems: 4,
+      description: '4 hex colors ordered [core, highlight, main, outer], e.g. ["#FFF8C8","#FFE066","#FF8A24","#C93228"]',
+    },
+  },
+  required: ['name', 'display_name', 'style', 'size', 'fps', 'launch_z', 'colors'],
+};
+
 const BRIEF_SCHEMA = {
   type: 'object',
   properties: {
     asset_name: { type: 'string', description: 'lowercase_snake_case slug, e.g. purple_tree or goblin_archer' },
     display_name: { type: 'string', description: 'Human readable title, e.g. Purple Canopy Tree' },
+    asset_mode: { type: 'string', enum: ALL_ASSET_MODES },
     category: { type: 'string', enum: ALL_CATEGORIES },
     role_read: { type: 'string', description: 'Concise gameplay silhouette and read note' },
     silhouette_notes: { type: 'string', description: 'Key distinctive shapes visible at 1x zoom' },
@@ -127,6 +152,9 @@ const BRIEF_SCHEMA = {
     },
     parts: { type: 'array', items: { type: 'string' } },
     states: { type: 'array', items: { type: 'string' } },
+    projectile: {
+      anyOf: [PROJECTILE_SCHEMA, { type: 'null' }],
+    },
     recommended_fps: { type: 'integer' },
     missing_critical_question: { type: 'string' },
   },
@@ -194,6 +222,9 @@ const GENERATE_SCHEMA = {
             },
             required: ['id', 'kind', 'ramp', 'group'],
           },
+        },
+        projectile: {
+          anyOf: [PROJECTILE_SCHEMA, { type: 'null' }],
         },
         notes: { type: 'array', items: { type: 'string' } },
       },
@@ -279,6 +310,11 @@ function buildVariantsPythonScript(
   const displaySafe = String(displayName || assetName).replace(/"/g, '\\"');
   const projectionNote = String(brief.projection_note || 'High 3/4 top-down, DEPTH_Y=0.68, HEIGHT_Z=0.85').replace(/"/g, '\\"');
 
+  const projObj = (rig.projectile ?? brief.projectile ?? null) as Record<string, unknown> | null;
+  const projLine = projObj
+    ? `\n  - variants/<slug>/${sanitizeSlug(String(projObj.name || 'projectile'), 'projectile')}_sheet.png (standalone ${Math.max(24, Math.min(48, Math.round(Number(projObj.size) || 32)))}x${Math.max(24, Math.min(48, Math.round(Number(projObj.size) || 32)))} 8x8 projectile sheet: 4 flight + 4 burst frames)`
+    : '';
+
   return `#!/usr/bin/env python3
 """
 Sprite Studio — ${variants.length === 1 ? 'Procedural Sprite Generator' : 'Multi-Color Variants Generator'}
@@ -287,7 +323,7 @@ Variants: ${variants.length} (${variants.map((v) => v.name).join(', ')})
 
 Generates the EXACT same 3D Z-buffer geometry for all ${variants.length} color variant(s):
   - variants/<slug>/${assetName}_<slug>_sheet.png   (8 directions x 7 frames)
-  - variants/<slug>/${assetName}_<slug>_attack_sheet.png (if has_attack is true)
+  - variants/<slug>/${assetName}_<slug>_attack_sheet.png (if has_attack is true, 8 directions x 6 frames)${projLine}
   - variants/<slug>/frames/*.png
   - variants/<slug>/manifest.json
   - ${assetName}_all_variants_preview.png           (side-by-side comparison)
@@ -810,7 +846,146 @@ def render_frame(ramps, direction, anim, frame_idx):
     body_img = zb.to_outlined_image()
     base_img.alpha_composite(glow_img)
     base_img.alpha_composite(body_img)
+
+    proj = RIG.get("projectile")
+    if anim == "attack" and proj and 0 <= frame_idx <= 4:
+        proj_layer = Image.new("RGBA", (FRAME_W, FRAME_H), (0, 0, 0, 0))
+        base_dist = [7.5, 8.5, 14.5, 20.5, 22.0][frame_idx]
+        px = ANCHOR_X + fx * base_dist
+        py = ANCHOR_Y + fy * (base_dist * zb.depth_y) - (float(proj.get("launch_z", 22.0)) + hover_z) * zb.height_z
+        if frame_idx == 0:
+            draw_projectile(proj_layer, proj, px, py, fx, fy, 2.2, 0.0, False, 0.0)
+        elif frame_idx == 1:
+            draw_projectile(proj_layer, proj, px, py, fx, fy, 3.4, 1.5, False, 0.0)
+        elif frame_idx == 2:
+            draw_projectile(proj_layer, proj, px, py, fx, fy, 3.6, 5.0, False, 0.0)
+        elif frame_idx == 3:
+            draw_projectile(proj_layer, proj, px, py, fx, fy, 3.4, 6.5, False, 0.0)
+        else:
+            draw_projectile(proj_layer, proj, px, py, fx, fy, 3.5, 0.0, True, 0.45)
+        o_rgb = hex_to_rgb(RIG.get("outline_hex", "#11131C"), (17, 19, 28))
+        base_img.alpha_composite(outline_image(proj_layer, (o_rgb[0], o_rgb[1], o_rgb[2], 255)))
+
     return base_img
+
+
+def _rgba_hex(hex_str, fallback):
+    rgb = hex_to_rgb(hex_str, fallback)
+    return (rgb[0], rgb[1], rgb[2], 255)
+
+
+def _px_ellipse(draw, cx, cy, rx, ry, col):
+    draw.ellipse((round(cx - rx), round(cy - ry), round(cx + rx), round(cy + ry)), fill=col)
+
+
+def _px_line(draw, x0, y0, x1, y1, col, thick=1.0):
+    steps = max(1, math.ceil(max(abs(x1 - x0), abs(y1 - y0)) * 2.5))
+    for i in range(steps + 1):
+        t = i / steps
+        x = x0 + (x1 - x0) * t
+        y = y0 + (y1 - y0) * t
+        if thick <= 1.0:
+            draw.point((round(x), round(y)), fill=col)
+        else:
+            _px_ellipse(draw, x, y, thick * 0.5, thick * 0.5, col)
+
+
+def outline_image(img, outline_rgba):
+    arr = np.array(img)
+    out = arr.copy()
+    h, w, _ = arr.shape
+    a = arr[..., 3]
+    for y in range(h):
+        for x in range(w):
+            if a[y, x] == 0:
+                hit = (
+                    (x > 0 and a[y, x - 1] > 140)
+                    or (x + 1 < w and a[y, x + 1] > 140)
+                    or (y > 0 and a[y - 1, x] > 140)
+                    or (y + 1 < h and a[y + 1, x] > 140)
+                )
+                if hit:
+                    out[y, x] = outline_rgba
+    return Image.fromarray(out, mode="RGBA")
+
+
+def draw_projectile(img, proj, cx, cy, fx, fy, radius, tail_len, is_burst, burst_t):
+    draw = ImageDraw.Draw(img)
+    cols = proj.get("colors") or ["#FFF4B8", "#FFB838", "#FF6920", "#D22638"]
+    c_core = _rgba_hex(cols[0] if len(cols) > 0 else "#FFF4B8", (255, 244, 184))
+    c_high = _rgba_hex(cols[1] if len(cols) > 1 else "#FFB838", (255, 184, 56))
+    c_main = _rgba_hex(cols[2] if len(cols) > 2 else "#FF6920", (255, 105, 32))
+    c_outer = _rgba_hex(cols[3] if len(cols) > 3 else "#D22638", (210, 38, 56))
+    style = str(proj.get("style") or "fireball")
+
+    if is_burst:
+        r_ring = radius + burst_t * 6.0
+        spark_count = 6 if style == "bullet" else 8
+        for i in range(spark_count):
+            ar = (i * math.pi * 2.0) / spark_count + burst_t * 0.45
+            sx = cx + math.cos(ar) * r_ring
+            sy = cy + math.sin(ar) * r_ring * 0.72
+            col = c_outer if burst_t > 0.6 else (c_main if i % 2 == 0 else c_high)
+            _px_ellipse(draw, sx, sy, max(1.0, 2.2 - burst_t * 1.2), max(1.0, 2.0 - burst_t * 1.0), col)
+        if burst_t < 0.62:
+            rc = max(1.0, radius * (1.0 - burst_t))
+            _px_ellipse(draw, cx, cy, rc, rc * 0.9, c_core)
+        return
+
+    if style == "bullet":
+        length = max(4.0, tail_len + 3.5)
+        _px_line(draw, cx - fx * length * 1.2, cy - fy * length * 0.78, cx, cy, c_outer, 1.4)
+        _px_line(draw, cx - fx * length * 0.75, cy - fy * length * 0.48, cx, cy, c_main, 2.0)
+        _px_line(draw, cx - fx * length * 0.35, cy - fy * length * 0.22, cx + fx * 1.4, cy + fy * 0.85, c_high, 2.4)
+        _px_ellipse(draw, cx + fx * 1.4, cy + fy * 0.85, 1.5, 1.3, c_core)
+        return
+
+    if style == "arrow":
+        length = max(6.0, tail_len + 5.0)
+        _px_line(draw, cx - fx * length, cy - fy * length * 0.7, cx + fx * 2.5, cy + fy * 1.6, c_outer, 1.4)
+        _px_line(draw, cx - fx * 2.0, cy - fy * 1.4, cx + fx * 2.0, cy + fy * 1.3, c_main, 1.6)
+        _px_ellipse(draw, cx + fx * 2.8, cy + fy * 1.8, 1.5, 1.3, c_core)
+        px = -fy
+        py = fx * 0.65
+        _px_line(draw, cx - fx * length, cy - fy * length * 0.7, cx - fx * (length + 2.0) + px * 2.2, cy - fy * (length + 2.0) * 0.7 + py * 2.2, c_high, 1.1)
+        _px_line(draw, cx - fx * length, cy - fy * length * 0.7, cx - fx * (length + 2.0) - px * 2.2, cy - fy * (length + 2.0) * 0.7 - py * 2.2, c_high, 1.1)
+        return
+
+    if style in ("energy_bolt", "shard"):
+        length = max(4.0, tail_len + 2.5)
+        _px_line(draw, cx - fx * length * 1.25, cy - fy * length * 0.82, cx, cy, c_outer, 2.2)
+        _px_line(draw, cx - fx * length * 0.75, cy - fy * length * 0.48, cx + fx * 1.2, cy + fy * 0.7, c_main, 2.8)
+        _px_ellipse(draw, cx + fx * 0.8, cy + fy * 0.5, max(1.8, radius * 0.72), max(1.5, radius * 0.56), c_high)
+        _px_ellipse(draw, cx + fx * 1.2, cy + fy * 0.7, max(1.0, radius * 0.4), max(1.0, radius * 0.35), c_core)
+        return
+
+    # fireball / acid_orb
+    for i in range(int(tail_len), 0, -1):
+        t = i / max(1.0, tail_len)
+        tx = cx - fx * i * 1.4
+        ty = cy - fy * i * 0.85
+        tr = max(1.0, radius * (1.0 - t * 0.65))
+        _px_ellipse(draw, tx, ty, tr, tr, c_outer if t > 0.65 else c_main)
+    _px_ellipse(draw, cx, cy, radius, radius * 0.9, c_main)
+    _px_ellipse(draw, cx + fx * 0.4, cy + fy * 0.2, radius * 0.72, radius * 0.68, c_high)
+    _px_ellipse(draw, cx + fx * 0.6, cy + fy * 0.3, max(1.0, radius * 0.38), max(1.0, radius * 0.38), c_core)
+
+
+def render_projectile_frame(proj, direction, frame_idx, outline_hex):
+    fx, fy = DIR_VECTORS[direction]
+    size = max(24, min(48, round(float(proj.get("size", 32)))))
+    cx = size // 2
+    cy = size // 2
+    img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    if frame_idx < 4:
+        pulse = [3.6, 4.1, 3.8, 4.3][frame_idx]
+        tail = [5.5, 6.5, 5.0, 6.0][frame_idx]
+        draw_projectile(img, proj, cx + fx * 2.0, cy + fy * 1.2, fx, fy, pulse, tail, False, 0.0)
+    else:
+        bt = (frame_idx - 4) / 3.0
+        draw_projectile(img, proj, cx, cy, fx, fy, 4.0, 0.0, True, bt)
+    o_rgb = hex_to_rgb(outline_hex, (17, 19, 28))
+    return outline_image(img, (o_rgb[0], o_rgb[1], o_rgb[2], 255))
 
 
 def check_clipped(img):
@@ -868,6 +1043,17 @@ def export_variant(variant, out_root):
 
     sheet.save(vdir / f"{ASSET_NAME}_{slug}_sheet.png")
 
+    sheets_meta = {
+        "base": {
+            "file": f"{ASSET_NAME}_{slug}_sheet.png",
+            "frame_size": [FRAME_W, FRAME_H],
+            "anchor_pixels": [ANCHOR_X, ANCHOR_Y],
+            "cols": base_cols,
+            "rows": len(DIRECTIONS),
+            "fps": FPS,
+        }
+    }
+
     if RIG.get("has_attack"):
         atk_cols = 6
         atk_sheet = Image.new("RGBA", (FRAME_W * atk_cols, FRAME_H * len(DIRECTIONS)), (0, 0, 0, 0))
@@ -892,6 +1078,51 @@ def export_variant(variant, out_root):
                     "sheet_rect": [ci * FRAME_W, ri * FRAME_H, FRAME_W, FRAME_H],
                 })
         atk_sheet.save(vdir / f"{ASSET_NAME}_{slug}_attack_sheet.png")
+        sheets_meta["attack"] = {
+            "file": f"{ASSET_NAME}_{slug}_attack_sheet.png",
+            "frame_size": [FRAME_W, FRAME_H],
+            "anchor_pixels": [ANCHOR_X, ANCHOR_Y],
+            "cols": atk_cols,
+            "rows": len(DIRECTIONS),
+            "fps": 12,
+        }
+
+    proj = RIG.get("projectile")
+    if proj:
+        proj_name = str(proj.get("name") or "projectile").lower().replace(" ", "_")
+        proj_size = max(24, min(48, round(float(proj.get("size", 32)))))
+        proj_fps = max(1, min(24, round(float(proj.get("fps", 14)))))
+        proj_cols = 8
+        proj_labels = ["fly_1", "fly_2", "fly_3", "fly_4", "hit_1", "hit_2", "hit_3", "hit_4"]
+        proj_sheet = Image.new("RGBA", (proj_size * proj_cols, proj_size * len(DIRECTIONS)), (0, 0, 0, 0))
+        proj_file = f"{proj_name}_sheet.png"
+        for ri, d in enumerate(DIRECTIONS):
+            for ci in range(proj_cols):
+                pimg = render_projectile_frame(proj, d, ci, RIG.get("outline_hex", "#11131C"))
+                stem = f"{proj_name}_{d}_{proj_labels[ci]}"
+                pimg.save(frames_dir / f"{stem}.png")
+                proj_sheet.paste(pimg, (ci * proj_size, ri * proj_size))
+                assets.append({
+                    "name": stem,
+                    "direction": d,
+                    "animation": "projectile_fly" if ci < 4 else "projectile_hit",
+                    "frame_index": ci,
+                    "file": f"frames/{stem}.png",
+                    "size": [proj_size, proj_size],
+                    "anchor_pixels": [proj_size // 2, proj_size // 2],
+                    "sheet": proj_file,
+                    "sheet_rect": [ci * proj_size, ri * proj_size, proj_size, proj_size],
+                })
+        proj_sheet.save(vdir / proj_file)
+        sheets_meta[proj_name] = {
+            "file": proj_file,
+            "frame_size": [proj_size, proj_size],
+            "anchor_pixels": [proj_size // 2, proj_size // 2],
+            "cols": proj_cols,
+            "rows": len(DIRECTIONS),
+            "fps": proj_fps,
+            "style": proj.get("style", "fireball"),
+        }
 
     manifest = {
         "character": f"{DISPLAY_NAME} ({variant['name']})",
@@ -904,6 +1135,7 @@ def export_variant(variant, out_root):
         "directions": DIRECTIONS,
         "frames_per_direction": base_cols,
         "fps": FPS,
+        "sheets": sheets_meta,
         "assets": assets,
     }
     (vdir / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
@@ -957,7 +1189,13 @@ export async function handleBrief(input: Record<string, unknown>): Promise<ApiRe
     const prompt = String(input?.prompt ?? '').trim();
     const stylePreset = String(input?.stylePreset ?? 'guide_3_canonical');
     const sizeTier = String(input?.sizeTier ?? 'auto');
-    const states = Array.isArray(input?.states) ? input.states.map(String) : ['idle', 'walk'];
+    const rawMode = String(input?.assetMode ?? 'creature');
+    const assetMode = ALL_ASSET_MODES.includes(rawMode) ? rawMode : 'creature';
+    const isCombatActor = assetMode === 'hero' || assetMode === 'creature';
+    const incomingStates = Array.isArray(input?.states) ? input.states.map(String) : ['idle', 'walk'];
+    const states = isCombatActor
+      ? Array.from(new Set([...incomingStates, 'attack']))
+      : incomingStates;
     const clarification = String(input?.clarification ?? '').trim();
 
     if (!prompt) {
@@ -978,15 +1216,35 @@ export async function handleBrief(input: Record<string, unknown>): Promise<ApiRe
               ? 'Force frame_size to [64, 44] and anchor_pixels to [32, 22] (projected ground diamond tile).'
               : 'Pick the ideal Guide 3 size: [64, 64] (anchor [32, 54]) for humanoids/items/weapons/rocks/small props; [64, 44] (anchor [32, 22]) for flat ground/water tiles; [96, 96] (anchor [48, 82]) for trees, winged creatures, gates, or houses; [112, 112] (anchor [56, 98]) for large bosses/buildings. Record size_exception whenever not 64x64.';
 
+    const modeInstruction = isCombatActor
+      ? `ASSET MODE: "${assetMode.toUpperCase()}" (COMBAT ACTOR).
+- ALWAYS set asset_mode to "${assetMode}".
+- ALWAYS include "attack" in states (every hero and creature has an attack sheet by default: 6 cols x 8 rows at 12 FPS).
+- Pick category from "character", "flying_creature", or "quadruped".
+- RANGED PROJECTILE DETECTION (CRITICAL): Inspect the prompt for any ranged weapon, firearm, bow, blaster, spell, or projectile attack:
+  * gun / rifle / pistol / shotgun / sniper / turret / cannon / bullets -> projectile { style: "bullet", name: "rifle_bullet" (or matching slug), display_name: "Bullet", size: 32, fps: 14, launch_z: 24-30, colors: ["#FFF8D6","#FFE066","#FF9A2A","#9B3A18"] }
+  * fireball / fire / flame / ember / meteor -> projectile { style: "fireball", name: "fireball", display_name: "Fireball", size: 32, fps: 14, launch_z: 20-26, colors: ["#FFF4B8","#FFB838","#FF6920","#D22638"] }
+  * bow / crossbow / archer / arrow / dart -> projectile { style: "arrow", name: "arrow", display_name: "Arrow", size: 32, fps: 14, launch_z: 22-28, colors: ["#F4F7FF","#B8C9DF","#7F5230","#3B2416"] }
+  * laser / plasma / lightning / magic bolt / wand / staff / orb / energy -> projectile { style: "energy_bolt", name: "energy_bolt", display_name: "Energy Bolt", size: 32, fps: 14, launch_z: 22-28, colors: ["#FFFFFF","#A6F8FF","#20F2FF","#1D5B9E"] }
+  * acid / poison / venom / slime spit -> projectile { style: "acid_orb", name: "acid_orb", display_name: "Acid Orb", size: 32, fps: 14, launch_z: 18-26, colors: ["#E9FFBE","#9BFF45","#39D64F","#1B5E2D"] }
+  * ice / frost / crystal / shard -> projectile { style: "shard", name: "frost_shard", display_name: "Frost Shard", size: 32, fps: 14, launch_z: 22-28, colors: ["#FFFFFF","#B8ECFF","#42B4F5","#1A487A"] }
+- For melee-only heroes/creatures (e.g. knight with sword, wolf biting), set projectile to null.`
+      : `ASSET MODE: "WORLD_ASSET".
+- ALWAYS set asset_mode to "world_asset".
+- Set projectile to null.
+- Do NOT include "attack" in states unless the prompt explicitly describes a turret or attacking prop.`;
+
     const userMessage = [
       `User Asset Description: ${prompt}`,
       clarification ? `User Clarification (ANSWERED — do NOT ask another question): ${clarification}` : '',
-      `Optional Animation Hints: ${states.join(', ')}`,
+      modeInstruction,
+      `Animation States: ${states.join(', ')}`,
       sizeInstruction,
       `IMPORTANT: This tool creates ALL kinds of game world assets: characters, creatures, items, weapons, ground tiles, trees, rocks, water, gates, houses, buildings, and props.
-- If User Clarification is EMPTY and the prompt leaves a genuinely important artistic or gameplay choice open (examples: "a purple tree" -> static prop or living creature / breeze sway?; "a stone gate" -> closed only or open/close animation?; "water" -> center tile or shoreline edge, calm or shimmering ripples?; "a sword" -> ground pickup or held weapon, glowing or plain?), put ONE short, friendly, focused question in missing_critical_question!
+- If User Clarification is EMPTY and the prompt leaves a genuinely important artistic or gameplay choice open (examples: "a purple tree" -> static prop or living creature / breeze sway?; "a stone gate" -> closed only or open/close animation?; "water" -> center tile or shoreline edge, calm or shimmering ripples?), put ONE short, friendly, focused question in missing_critical_question!
+- Do NOT ask a clarification question if the prompt already describes a weapon/attack/projectile clearly (e.g. "a soldier with a rifle" or "a mosquito shooting fireballs") — automatically set attack + projectile and proceed!
 - If User Clarification is provided OR the prompt already specifies the role/behavior clearly, leave missing_critical_question as "" (empty string).
-- Define 4-6 named 4-stop material ramps (light, mid, shade, dark hex colors) strictly matching the user prompt, plus 1-2 emissive accents if glowing/magic/water highlights fit.`,
+- Define 4-6 named 4-stop material ramps (light, mid, shade, dark hex colors) strictly matching the user prompt, plus 1-2 emissive accents if glowing/magic/muzzle/fire/water highlights fit.`,
     ]
       .filter(Boolean)
       .join('\n');
@@ -1007,7 +1265,16 @@ export async function handleBrief(input: Record<string, unknown>): Promise<ApiRe
     if (!text) {
       return { status: 502, body: { error: 'Gemini returned an empty response while generating the Design Brief.' } };
     }
-    return { status: 200, body: { brief: JSON.parse(text) } };
+    const briefObj = JSON.parse(text) as Record<string, unknown>;
+    briefObj.asset_mode = assetMode;
+    if (isCombatActor) {
+      const bStates = Array.isArray(briefObj.states) ? briefObj.states.map(String) : ['idle', 'walk'];
+      if (!bStates.includes('attack')) bStates.push('attack');
+      briefObj.states = bStates;
+    } else if (!briefObj.projectile) {
+      briefObj.projectile = null;
+    }
+    return { status: 200, body: { brief: briefObj } };
   } catch (err) {
     return sanitizeJsonError(err);
   }
@@ -1034,8 +1301,12 @@ export async function handleGenerate(input: Record<string, unknown>): Promise<Ap
     const assetName = sanitizeSlug(String(brief.asset_name || 'custom_sprite'), 'custom_sprite');
 
     const cat = String(brief.category || 'character');
+    const rawMode = String(input?.assetMode ?? brief.asset_mode ?? 'creature');
+    const assetMode = ALL_ASSET_MODES.includes(rawMode) ? rawMode : 'creature';
+    const isCombatActor = assetMode === 'hero' || assetMode === 'creature';
     const states = Array.isArray(brief.states) ? brief.states.map(String) : ['idle'];
-    const wantsAttack = states.includes('attack') && (cat === 'character' || cat === 'flying_creature' || cat === 'quadruped');
+    const wantsAttack = isCombatActor || (states.includes('attack') && (cat === 'character' || cat === 'flying_creature' || cat === 'quadruped'));
+    const briefProj = (brief.projectile ?? null) as Record<string, unknown> | null;
     const isFlying = cat === 'flying_creature' || states.includes('fly') || states.includes('glide');
     const isTileOrWater = cat === 'tile' || cat === 'water';
     const isTree = cat === 'tree';
@@ -1084,6 +1355,7 @@ CRITICAL COORDINATE SYSTEM & SCALE FOR \`rig.primitives\`:
 - Remember: \`rig.palettes\` names MUST match every primitive's \`ramp\` string. Each ramp has 4 hex strings [light, mid, shade, dark]. Set \`emissive: true\` on glowing runes, eyes, fire, water sparkles, or magic effects.
 - ${locomotionHint}
 - Set has_attack to ${wantsAttack ? 'true' : 'false'}.
+- ${briefProj ? `Include rig.projectile matching the brief's projectile (${JSON.stringify(briefProj)}), tuning launch_z to match the weapon barrel/mouth/caster height.` : isCombatActor ? 'If this hero/creature uses a ranged weapon or shoots projectiles (rifle, bow, fireball, spell), populate rig.projectile; otherwise set rig.projectile to null.' : 'Set rig.projectile to null.'}
 - Return python_filename as "generate_${assetName}.py".
 
 Style Rules:\n${rules}`;
@@ -1117,6 +1389,29 @@ Style Rules:\n${rules}`;
     const pyName = String(result.python_filename || `generate_${assetName}.py`).replace(/[^a-zA-Z0-9_.-]/g, '_');
     const pythonFilename = pyName.endsWith('.py') ? pyName : `${pyName}.py`;
     const rigObj = (result.rig ?? {}) as Record<string, unknown>;
+    if (isCombatActor) {
+      rigObj.has_attack = true;
+    }
+    const rawProj = (rigObj.projectile ?? briefProj ?? null) as Record<string, unknown> | null;
+    if (rawProj && typeof rawProj === 'object') {
+      const pName = sanitizeSlug(String(rawProj.name || 'projectile'), 'projectile');
+      const pStyleRaw = String(rawProj.style || 'fireball');
+      const pStyle = ALL_PROJECTILE_STYLES.includes(pStyleRaw) ? pStyleRaw : 'fireball';
+      const pCols = Array.isArray(rawProj.colors) && rawProj.colors.length >= 4
+        ? rawProj.colors.slice(0, 4).map(String)
+        : ['#FFF4B8', '#FFB838', '#FF6920', '#D22638'];
+      rigObj.projectile = {
+        name: pName,
+        display_name: String(rawProj.display_name || pName),
+        style: pStyle,
+        size: Math.max(24, Math.min(48, Math.round(Number(rawProj.size) || 32))),
+        fps: Math.max(1, Math.min(24, Math.round(Number(rawProj.fps) || 14))),
+        launch_z: Number.isFinite(Number(rawProj.launch_z)) ? Number(rawProj.launch_z) : 22,
+        colors: pCols,
+      };
+    } else {
+      rigObj.projectile = null;
+    }
     const displayName = String(brief.display_name || assetName);
     const basePalettes = Array.isArray(rigObj.palettes) ? rigObj.palettes : [];
     const pythonCode = buildVariantsPythonScript(

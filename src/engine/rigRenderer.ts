@@ -10,7 +10,7 @@ import {
   type SpritePack,
   type SpriteSheetMeta,
 } from './types';
-import type { DesignBrief, ProceduralRig, RigPrimitive } from './studioTypes';
+import type { DesignBrief, ProceduralRig, ProjectileSpec, RigPrimitive } from './studioTypes';
 
 const S = Math.SQRT1_2;
 const DIR_VECTORS: Record<Direction, readonly [number, number]> = {
@@ -746,7 +746,159 @@ function renderRigFrame(
   const body = zb.toOutlinedBuffer();
   shadow.alphaComposite(glowLayer);
   shadow.alphaComposite(body);
+
+  const proj = rig.projectile;
+  if (anim === 'attack' && proj && frameIdx >= 0 && frameIdx <= 4) {
+    const projLayer = new PixelBuffer(frameW, frameH);
+    const baseDist = [7.5, 8.5, 14.5, 20.5, 22.0][frameIdx];
+    const px = anchorX + fx * baseDist;
+    const py = anchorY + fy * (baseDist * zb.depthY) - ((proj.launch_z || 22) + hoverZ) * zb.heightZ;
+    if (frameIdx === 0) {
+      drawProjectileGraphic(projLayer, proj, px, py, fx, fy, 2.2, 0, false, 0);
+    } else if (frameIdx === 1) {
+      drawProjectileGraphic(projLayer, proj, px, py, fx, fy, 3.4, 1.5, false, 0);
+    } else if (frameIdx === 2) {
+      drawProjectileGraphic(projLayer, proj, px, py, fx, fy, 3.6, 5.0, false, 0);
+    } else if (frameIdx === 3) {
+      drawProjectileGraphic(projLayer, proj, px, py, fx, fy, 3.4, 6.5, false, 0);
+    } else {
+      drawProjectileGraphic(projLayer, proj, px, py, fx, fy, 3.5, 0, true, 0.45);
+    }
+    const outlineRgb = hexToRgb(rig.outline_hex || '#11131C', [17, 19, 28]);
+    const outlinedProj = outlinePixelBuffer(projLayer, [outlineRgb[0], outlineRgb[1], outlineRgb[2], 255]);
+    shadow.alphaComposite(outlinedProj);
+  }
+
   return shadow;
+}
+
+function outlinePixelBuffer(src: PixelBuffer, outline: RGBA): PixelBuffer {
+  const out = src.copy();
+  const w = src.width;
+  const h = src.height;
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      if (src.data[(y * w + x) * 4 + 3] === 0) {
+        const hit =
+          (x > 0 && src.data[(y * w + x - 1) * 4 + 3] > 140) ||
+          (x + 1 < w && src.data[(y * w + x + 1) * 4 + 3] > 140) ||
+          (y > 0 && src.data[((y - 1) * w + x) * 4 + 3] > 140) ||
+          (y + 1 < h && src.data[((y + 1) * w + x) * 4 + 3] > 140);
+        if (hit) out.putPixel(x, y, outline);
+      }
+    }
+  }
+  return out;
+}
+
+function drawProjectileGraphic(
+  buf: PixelBuffer,
+  proj: ProjectileSpec,
+  cx: number,
+  cy: number,
+  fx: number,
+  fy: number,
+  radius: number,
+  tailLen: number,
+  isBurst: boolean,
+  burstT: number,
+): void {
+  const cols = proj.colors || ['#FFF4B8', '#FFB838', '#FF6920', '#D22638'];
+  const cCore: RGBA = [...hexToRgb(cols[0], [255, 244, 184]), 255];
+  const cHigh: RGBA = [...hexToRgb(cols[1], [255, 184, 56]), 255];
+  const cMain: RGBA = [...hexToRgb(cols[2], [255, 105, 32]), 255];
+  const cOuter: RGBA = [...hexToRgb(cols[3], [210, 38, 56]), 255];
+
+  const pxLine = (x0: number, y0: number, x1: number, y1: number, col: RGBA, thick = 1) => {
+    const steps = Math.max(1, Math.ceil(Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)) * 2.5));
+    for (let i = 0; i <= steps; i++) {
+      const t = i / steps;
+      const x = x0 + (x1 - x0) * t;
+      const y = y0 + (y1 - y0) * t;
+      if (thick <= 1.0) {
+        buf.putPixel(Math.round(x), Math.round(y), col);
+      } else {
+        buf.pxEllipse(x, y, thick * 0.5, thick * 0.5, col);
+      }
+    }
+  };
+
+  if (isBurst) {
+    const rRing = radius + burstT * 6.0;
+    const sparkCount = proj.style === 'bullet' ? 6 : 8;
+    for (let i = 0; i < sparkCount; i++) {
+      const ar = ((i * Math.PI * 2) / sparkCount) + burstT * 0.45;
+      const sx = cx + Math.cos(ar) * rRing;
+      const sy = cy + Math.sin(ar) * rRing * 0.72;
+      const col = burstT > 0.6 ? cOuter : i % 2 === 0 ? cMain : cHigh;
+      buf.pxEllipse(sx, sy, Math.max(1, 2.2 - burstT * 1.2), Math.max(1, 2.0 - burstT * 1.0), col);
+    }
+    if (burstT < 0.62) {
+      const rc = Math.max(1, radius * (1 - burstT));
+      buf.pxEllipse(cx, cy, rc, rc * 0.9, cCore);
+    }
+    return;
+  }
+
+  if (proj.style === 'bullet') {
+    const len = Math.max(4, tailLen + 3.5);
+    pxLine(cx - fx * len * 1.2, cy - fy * len * 0.78, cx, cy, cOuter, 1.4);
+    pxLine(cx - fx * len * 0.75, cy - fy * len * 0.48, cx, cy, cMain, 2.0);
+    pxLine(cx - fx * len * 0.35, cy - fy * len * 0.22, cx + fx * 1.4, cy + fy * 0.85, cHigh, 2.4);
+    buf.pxEllipse(cx + fx * 1.4, cy + fy * 0.85, 1.5, 1.3, cCore);
+    return;
+  }
+
+  if (proj.style === 'arrow') {
+    const len = Math.max(6, tailLen + 5.0);
+    pxLine(cx - fx * len, cy - fy * len * 0.7, cx + fx * 2.5, cy + fy * 1.6, cOuter, 1.4);
+    pxLine(cx - fx * 2.0, cy - fy * 1.4, cx + fx * 2.0, cy + fy * 1.3, cMain, 1.6);
+    buf.pxEllipse(cx + fx * 2.8, cy + fy * 1.8, 1.5, 1.3, cCore);
+    const px = -fy;
+    const py = fx * 0.65;
+    pxLine(cx - fx * len, cy - fy * len * 0.7, cx - fx * (len + 2) + px * 2.2, cy - fy * (len + 2) * 0.7 + py * 2.2, cHigh, 1.1);
+    pxLine(cx - fx * len, cy - fy * len * 0.7, cx - fx * (len + 2) - px * 2.2, cy - fy * (len + 2) * 0.7 - py * 2.2, cHigh, 1.1);
+    return;
+  }
+
+  if (proj.style === 'energy_bolt' || proj.style === 'shard') {
+    const len = Math.max(4, tailLen + 2.5);
+    pxLine(cx - fx * len * 1.25, cy - fy * len * 0.82, cx, cy, cOuter, 2.2);
+    pxLine(cx - fx * len * 0.75, cy - fy * len * 0.48, cx + fx * 1.2, cy + fy * 0.7, cMain, 2.8);
+    buf.pxEllipse(cx + fx * 0.8, cy + fy * 0.5, Math.max(1.8, radius * 0.72), Math.max(1.5, radius * 0.56), cHigh);
+    buf.pxEllipse(cx + fx * 1.2, cy + fy * 0.7, Math.max(1.0, radius * 0.4), Math.max(1.0, radius * 0.35), cCore);
+    return;
+  }
+
+  // fireball / acid_orb (matching generate_mosquito_ef4e40fa.py)
+  for (let i = Math.floor(tailLen); i >= 1; i--) {
+    const t = i / Math.max(1, tailLen);
+    const tx = cx - fx * i * 1.4;
+    const ty = cy - fy * i * 0.85;
+    const tr = Math.max(1.0, radius * (1.0 - t * 0.65));
+    buf.pxEllipse(tx, ty, tr, tr, t > 0.65 ? cOuter : cMain);
+  }
+  buf.pxEllipse(cx, cy, radius, radius * 0.9, cMain);
+  buf.pxEllipse(cx + fx * 0.4, cy + fy * 0.2, radius * 0.72, radius * 0.68, cHigh);
+  buf.pxEllipse(cx + fx * 0.6, cy + fy * 0.3, Math.max(1.0, radius * 0.38), Math.max(1.0, radius * 0.38), cCore);
+}
+
+function renderProjectileFrame(proj: ProjectileSpec, dir: Direction, frameIdx: number, outlineHex: string): PixelBuffer {
+  const [fx, fy] = DIR_VECTORS[dir];
+  const size = Math.max(24, Math.min(48, Math.round(proj.size || 32)));
+  const cx = Math.floor(size / 2);
+  const cy = Math.floor(size / 2);
+  const buf = new PixelBuffer(size, size);
+  if (frameIdx < 4) {
+    const pulse = [3.6, 4.1, 3.8, 4.3][frameIdx];
+    const tail = [5.5, 6.5, 5.0, 6.0][frameIdx];
+    drawProjectileGraphic(buf, proj, cx + fx * 2.0, cy + fy * 1.2, fx, fy, pulse, tail, false, 0);
+  } else {
+    const bt = (frameIdx - 4) / 3.0;
+    drawProjectileGraphic(buf, proj, cx, cy, fx, fy, 4.0, 0, true, bt);
+  }
+  const outlineRgb = hexToRgb(outlineHex || '#11131C', [17, 19, 28]);
+  return outlinePixelBuffer(buf, [outlineRgb[0], outlineRgb[1], outlineRgb[2], 255]);
 }
 
 export function buildPackFromRig(
@@ -841,7 +993,9 @@ export function buildPackFromRig(
   const atkFrames = new Map<string, HTMLCanvasElement>();
   const atkBuffers = new Map<string, PixelBuffer>();
 
+  const proj = rig.projectile ?? brief.projectile ?? null;
   if (rig.has_attack) {
+    const effectiveRig = proj && !rig.projectile ? { ...rig, projectile: proj } : rig;
     const atkCanvas = document.createElement('canvas');
     atkCanvas.width = frameW * atkCols;
     atkCanvas.height = frameH * DIRECTIONS.length;
@@ -849,7 +1003,7 @@ export function buildPackFromRig(
     for (let ri = 0; ri < DIRECTIONS.length; ri++) {
       const d = DIRECTIONS[ri];
       for (let ci = 0; ci < atkCols; ci++) {
-        const buf = renderRigFrame(rig, ramps, frameW, frameH, anchorX, anchorY, d, 'attack', ci);
+        const buf = renderRigFrame(effectiveRig, ramps, frameW, frameH, anchorX, anchorY, d, 'attack', ci);
         const canvas = buf.toCanvas();
         atkFrames.set(`${d}_${ci}`, canvas);
         atkBuffers.set(`${d}_${ci}`, buf);
@@ -871,7 +1025,7 @@ export function buildPackFromRig(
     }
     sheets.push({
       id: 'attack',
-      label: 'Attack',
+      label: proj ? `Attack (${proj.display_name})` : 'Attack',
       file: `${assetName}_attack_sheet.png`,
       cols: atkCols,
       colLabels: atkColLabels,
@@ -879,13 +1033,84 @@ export function buildPackFromRig(
       animations: [{ id: 'attack', label: 'Attack (6f)', colIndices: [0, 1, 2, 3, 4, 5], defaultFps: 12 }],
       width: atkCanvas.width,
       height: atkCanvas.height,
+      frameWidth: frameW,
+      frameHeight: frameH,
       canvas: atkCanvas,
       frames: atkFrames,
     });
     auditInput.push({ id: 'attack', buffers: atkBuffers, cols: atkCols });
   }
 
+  const projCols = 8;
+  const projColLabels = ['fly_1', 'fly_2', 'fly_3', 'fly_4', 'hit_1', 'hit_2', 'hit_3', 'hit_4'];
+  const projFrames = new Map<string, HTMLCanvasElement>();
+  const projSize = proj ? Math.max(24, Math.min(48, Math.round(proj.size || 32))) : 32;
+  const projFps = proj ? Math.max(6, Math.min(24, Math.round(proj.fps || 14))) : 14;
+  let projCanvas: HTMLCanvasElement | null = null;
+
+  if (proj) {
+    const pName = proj.name || 'projectile';
+    projCanvas = document.createElement('canvas');
+    projCanvas.width = projSize * projCols;
+    projCanvas.height = projSize * DIRECTIONS.length;
+    const pCtx = projCanvas.getContext('2d')!;
+    for (let ri = 0; ri < DIRECTIONS.length; ri++) {
+      const d = DIRECTIONS[ri];
+      for (let ci = 0; ci < projCols; ci++) {
+        const buf = renderProjectileFrame(proj, d, ci, rig.outline_hex || '#11131C');
+        const canvas = buf.toCanvas();
+        projFrames.set(`${d}_${ci}`, canvas);
+        pCtx.drawImage(canvas, ci * projSize, ri * projSize);
+        const stem = `${pName}_${d}_${String(ci + 1).padStart(2, '0')}`;
+        assets.push({
+          name: stem,
+          direction: d,
+          animation: ci < 4 ? `${pName}_projectile` : `${pName}_burst`,
+          frame_index: ci,
+          file: `frames/${stem}.png`,
+          size: [projSize, projSize],
+          anchor_pixels: [Math.floor(projSize / 2), Math.floor(projSize / 2)],
+          sheet: `${pName}_sheet.png`,
+          sheet_rect: [ci * projSize, ri * projSize, projSize, projSize],
+        });
+      }
+    }
+    sheets.push({
+      id: 'projectile',
+      label: `${proj.display_name} (${projSize}×${projSize})`,
+      file: `${pName}_sheet.png`,
+      cols: projCols,
+      colLabels: projColLabels,
+      defaultFps: projFps,
+      animations: [
+        { id: 'proj_fly', label: 'Flight (4f)', colIndices: [0, 1, 2, 3], defaultFps: projFps },
+        { id: 'proj_burst', label: 'Burst (4f)', colIndices: [4, 5, 6, 7], defaultFps: Math.max(8, projFps - 2) },
+        { id: 'proj_all', label: 'All (8f)', colIndices: [0, 1, 2, 3, 4, 5, 6, 7], defaultFps: projFps },
+      ],
+      width: projCanvas.width,
+      height: projCanvas.height,
+      frameWidth: projSize,
+      frameHeight: projSize,
+      canvas: projCanvas,
+      frames: projFrames,
+    });
+  }
+
   const audit = runQAAudit(auditInput, frameW, frameH);
+
+  const sheetsMeta: Record<string, { file: string; size: [number, number]; frames_per_direction: number }> = {
+    base: { file: `${assetName}_sheet.png`, size: [baseCanvas.width, baseCanvas.height], frames_per_direction: baseCols },
+  };
+  if (rig.has_attack) {
+    sheetsMeta.attack = { file: `${assetName}_attack_sheet.png`, size: [frameW * atkCols, frameH * DIRECTIONS.length], frames_per_direction: atkCols };
+  }
+  if (proj && projCanvas) {
+    sheetsMeta[proj.name || 'projectile'] = {
+      file: `${proj.name || 'projectile'}_sheet.png`,
+      size: [projCanvas.width, projCanvas.height],
+      frames_per_direction: projCols,
+    };
+  }
 
   const manifest: SpriteManifest = {
     character: brief.display_name,
@@ -896,6 +1121,7 @@ export function buildPackFromRig(
     ...(brief.size_exception ? { size_exception: brief.size_exception } : {}),
     sheet: `${assetName}_sheet.png`,
     sheet_size: [baseCanvas.width, baseCanvas.height],
+    sheets: sheetsMeta,
     frame_size: [frameW, frameH],
     anchor_pixels: [anchorX, anchorY],
     directions: DIRECTIONS,
@@ -927,6 +1153,13 @@ export function buildPackFromRig(
     paletteSwatches: swatches,
     sourceNote: `Generated via Sprite Studio compiler (generate_${assetName}.py)`,
     buildContactSheet: (sheetId, scale) => {
+      if (sheetId === 'projectile' && proj && projFrames.size > 0) {
+        return buildContactSheetCanvas(
+          projFrames, projSize, projSize, projCols, projColLabels,
+          `${proj.display_name.toUpperCase()} - 8-Dir Projectile Sheet (${scale}x)`,
+          scale, [18, 24, 34, 255], [44, 54, 70, 255], [255, 184, 56, 255], [150, 170, 190, 255],
+        );
+      }
       if (sheetId === 'attack' && atkFrames.size > 0) {
         return buildContactSheetCanvas(
           atkFrames, frameW, frameH, atkCols, atkColLabels,

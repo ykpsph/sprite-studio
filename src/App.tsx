@@ -4,6 +4,7 @@ import { buildPackFromRig, renderRigPreviewFrame } from './engine/rigRenderer';
 import { generateSkeletalHorsePack } from './engine/skeletalHorse';
 import { generateSocoPack } from './engine/soco';
 import type {
+  AssetMode,
   DesignBrief,
   GeneratedAssetRecord,
   SizeTierOverride,
@@ -147,14 +148,16 @@ export function App() {
   const filePrompts = useMemo(() => parseExamplePrompts(examplePromptsRaw), []);
   const quickPresets = useMemo(
     () => [
-      { id: 'PURPLE_TREE', text: 'a purple tree' },
-      { id: 'WATER_TILE', text: 'a shimmering water tile' },
-      { id: 'STONE_GATE', text: 'a stone dungeon gate' },
-      { id: 'WOOD_HOUSE', text: 'a small wooden house with a steep shingled roof' },
-      { id: 'MOSSY_ROCK', text: 'a mossy boulder rock' },
-      { id: 'GLOW_SWORD', text: 'a glowing emerald broadsword' },
-      { id: 'GOBLIN_ARCHER', text: 'armored goblin archer with a glowing amber bow' },
-      ...filePrompts,
+      { id: 'RIFLE_SOLDIER', mode: 'hero' as AssetMode, text: 'a soldier with a rifle' },
+      { id: 'FIRE_MOSQUITO', mode: 'creature' as AssetMode, text: 'a giant mosquito shooting fireballs' },
+      { id: 'GOBLIN_ARCHER', mode: 'creature' as AssetMode, text: 'armored goblin archer with a glowing amber bow' },
+      { id: 'PURPLE_TREE', mode: 'world_asset' as AssetMode, text: 'a purple tree' },
+      { id: 'WATER_TILE', mode: 'world_asset' as AssetMode, text: 'a shimmering water tile' },
+      { id: 'STONE_GATE', mode: 'world_asset' as AssetMode, text: 'a stone dungeon gate' },
+      { id: 'WOOD_HOUSE', mode: 'world_asset' as AssetMode, text: 'a small wooden house with a steep shingled roof' },
+      { id: 'MOSSY_ROCK', mode: 'world_asset' as AssetMode, text: 'a mossy boulder rock' },
+      { id: 'GLOW_SWORD', mode: 'world_asset' as AssetMode, text: 'a glowing emerald broadsword' },
+      ...filePrompts.map((p) => ({ ...p, mode: 'creature' as AssetMode })),
     ],
     [filePrompts],
   );
@@ -194,11 +197,12 @@ export function App() {
   );
 
   // Generator workflow state
+  const [assetMode, setAssetMode] = useState<AssetMode>('creature');
   const [prompt, setPrompt] = useState('');
   const [stylePreset, setStylePreset] = useState<StylePresetId>('guide_3_canonical');
   const [sizeTier, setSizeTier] = useState<SizeTierOverride>('auto');
   const [stateWalk, setStateWalk] = useState(true);
-  const [stateAttack, setStateAttack] = useState(false);
+  const [stateAttack, setStateAttack] = useState(true);
   const [clarification, setClarification] = useState('');
   const [draftBrief, setDraftBrief] = useState<DesignBrief | null>(null);
   const [isBusy, setIsBusy] = useState(false);
@@ -232,6 +236,10 @@ export function App() {
   const activeRecord = savedRecords.find((r) => r.id === activePack.id) ?? null;
   const activeSheet = activePack.sheets[sheetIdx] ?? activePack.sheets[0];
   const activeAnim = activeSheet.animations[animIdx] ?? activeSheet.animations[0];
+  const sheetFrameW = activeSheet.frameWidth ?? activePack.frameWidth;
+  const sheetFrameH = activeSheet.frameHeight ?? activePack.frameHeight;
+  const sheetAnchorX = activeSheet.id === 'projectile' ? Math.floor(sheetFrameW / 2) : activePack.anchorX;
+  const sheetAnchorY = activeSheet.id === 'projectile' ? Math.floor(sheetFrameH / 2) : activePack.anchorY;
 
   const handleSelectPack = (id: string) => {
     setSelectedId(id);
@@ -259,10 +267,19 @@ export function App() {
     setFps(activeSheet.animations[idx].defaultFps);
   };
 
+  const handleSelectAssetMode = (mode: AssetMode) => {
+    setAssetMode(mode);
+    setStateAttack(mode === 'hero' || mode === 'creature');
+    setDraftBrief(null);
+    setClarification('');
+    setInfoMsg('');
+    setErrorMsg('');
+  };
+
   const requestedStates = () => {
     const list = ['idle'];
     if (stateWalk) list.push('walk');
-    if (stateAttack) list.push('attack');
+    if (assetMode === 'hero' || assetMode === 'creature' || stateAttack) list.push('attack');
     return list;
   };
 
@@ -276,6 +293,7 @@ export function App() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         prompt,
+        assetMode,
         stylePreset,
         sizeTier,
         states: requestedStates(),
@@ -298,6 +316,7 @@ export function App() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         prompt,
+        assetMode,
         stylePreset,
         brief,
         repairFeedback,
@@ -312,6 +331,7 @@ export function App() {
       id,
       createdAt: new Date().toISOString(),
       prompt,
+      assetMode,
       stylePreset,
       sizeTier,
       brief,
@@ -493,20 +513,18 @@ export function App() {
   useEffect(() => {
     const dst = stageRef.current;
     if (!dst || !currentFrame) return;
-    dst.width = activePack.frameWidth;
-    dst.height = activePack.frameHeight;
+    dst.width = sheetFrameW;
+    dst.height = sheetFrameH;
     const ctx = dst.getContext('2d')!;
     ctx.imageSmoothingEnabled = false;
     ctx.clearRect(0, 0, dst.width, dst.height);
     ctx.drawImage(currentFrame, 0, 0);
     if (showAnchor) {
-      const ax = activePack.anchorX;
-      const ay = activePack.anchorY;
       ctx.fillStyle = 'rgba(57, 255, 136, 0.9)';
-      ctx.fillRect(ax - 3, ay, 7, 1);
-      ctx.fillRect(ax, ay - 3, 1, 7);
+      ctx.fillRect(sheetAnchorX - 3, sheetAnchorY, 7, 1);
+      ctx.fillRect(sheetAnchorX, sheetAnchorY - 3, 1, 7);
     }
-  }, [currentFrame, activePack.frameWidth, activePack.frameHeight, activePack.anchorX, activePack.anchorY, showAnchor]);
+  }, [currentFrame, sheetFrameW, sheetFrameH, sheetAnchorX, sheetAnchorY, showAnchor]);
 
   const contactCanvas = useMemo(
     () => (tab === 'contact' ? activePack.buildContactSheet(activeSheet.id, contactScale) : null),
@@ -682,10 +700,29 @@ export function App() {
               <section className="card-box">
                 <h2 className="section-label">New Sprite Prompt</h2>
 
+                <div className="mode-toggle" role="group" aria-label="Asset type">
+                  {(['world_asset', 'hero', 'creature'] as AssetMode[]).map((mode) => (
+                    <button
+                      key={mode}
+                      type="button"
+                      className={`mode-btn ${assetMode === mode ? 'active' : ''}`}
+                      onClick={() => handleSelectAssetMode(mode)}
+                    >
+                      {mode}
+                    </button>
+                  ))}
+                </div>
+
                 <div className="field-group">
                   <textarea
                     className="prompt-textarea"
-                    placeholder="Describe any character, creature, item, weapon, tile, tree, rock, water, gate, or house… (e.g. a purple tree)"
+                    placeholder={
+                      assetMode === 'world_asset'
+                        ? 'Describe a world asset: tree, rock, water tile, gate, house, weapon, or prop… (e.g. a purple tree)'
+                        : assetMode === 'hero'
+                          ? 'Describe a hero (attack + ranged projectiles included automatically)… (e.g. a soldier with a rifle)'
+                          : 'Describe a creature (attack + ranged projectiles included automatically)… (e.g. a mosquito shooting fireballs)'
+                    }
                     value={prompt}
                     onChange={(e) => setPrompt(e.target.value)}
                   />
@@ -696,6 +733,8 @@ export function App() {
                         type="button"
                         className="chip-btn"
                         onClick={() => {
+                          setAssetMode(p.mode);
+                          setStateAttack(p.mode === 'hero' || p.mode === 'creature');
                           setPrompt(p.text);
                           setDraftBrief(null);
                           setClarification('');
@@ -754,8 +793,15 @@ export function App() {
                         Motion (walk / sway / ripple / open)
                       </label>
                       <label className="check-label">
-                        <input type="checkbox" checked={stateAttack} onChange={(e) => setStateAttack(e.target.checked)} />
-                        Attack Sheet (creatures)
+                        <input
+                          type="checkbox"
+                          checked={assetMode === 'hero' || assetMode === 'creature' || stateAttack}
+                          disabled={assetMode === 'hero' || assetMode === 'creature'}
+                          onChange={(e) => setStateAttack(e.target.checked)}
+                        />
+                        {assetMode === 'hero' || assetMode === 'creature'
+                          ? 'Attack Sheet (always on for hero/creature)'
+                          : 'Attack Sheet (optional)'}
                       </label>
                     </div>
                   </div>
@@ -867,7 +913,12 @@ export function App() {
 
                     <div className="toolbar-group" style={{ marginTop: 14, justifyContent: 'space-between' }}>
                       <span className="brand-sub">
-                        {activePack.frameWidth}×{activePack.frameHeight} ·{' '}
+                        {activePack.frameWidth}×{activePack.frameHeight}
+                        {activeRecord?.rig.has_attack ? ' · Attack' : ''}
+                        {activeRecord?.rig.projectile
+                          ? ` + ${activeRecord.rig.projectile.display_name} (${activeRecord.rig.projectile.size}×${activeRecord.rig.projectile.size})`
+                          : ''}{' '}
+                        ·{' '}
                         <strong className={audit.clippedFrames.length === 0 ? 'audit-ok' : 'audit-warn'}>
                           {audit.clippedFrames.length === 0 ? 'Clean margins' : `${audit.clippedFrames.length} clipped`}
                         </strong>
@@ -1189,8 +1240,8 @@ export function App() {
                       ref={stageRef}
                       className="pixel-canvas"
                       style={{
-                        width: activePack.frameWidth * zoom,
-                        height: activePack.frameHeight * zoom,
+                        width: sheetFrameW * zoom,
+                        height: sheetFrameH * zoom,
                       }}
                     />
                   </div>
@@ -1241,7 +1292,10 @@ export function App() {
                             }
                           }}
                         >
-                          <CanvasView canvas={thumb} scale={activePack.frameWidth >= 96 ? 0.65 : 0.9} />
+                          <CanvasView
+                            canvas={thumb}
+                            scale={sheetFrameW <= 40 ? 1.5 : sheetFrameW >= 96 ? 0.65 : 0.9}
+                          />
                           <span>{label}</span>
                         </button>
                       );
@@ -1323,7 +1377,10 @@ export function App() {
                 </button>
               </div>
               <div className="preview-scroll">
-                <CanvasView canvas={activeSheet.canvas} scale={activePack.frameWidth >= 96 ? 1 : 2} />
+                <CanvasView
+                  canvas={activeSheet.canvas}
+                  scale={sheetFrameW <= 40 ? 2 : sheetFrameW >= 96 ? 1 : 2}
+                />
               </div>
             </>
           )}
