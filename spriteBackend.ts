@@ -31,9 +31,9 @@ export interface ApiResult {
 }
 
 function getAiClient(): GoogleGenAI {
-  const apiKey = process.env.GEMINI_API_KEY;
+  const apiKey = process.env.GAK_2 || process.env.GEMINI_API_KEY;
   if (!apiKey) {
-    throw new Error('GEMINI_API_KEY is not configured in the server environment.');
+    throw new Error('Neither GAK_2 nor GEMINI_API_KEY is configured in the server environment.');
   }
   return new GoogleGenAI({
     apiKey,
@@ -322,7 +322,7 @@ Asset: ${displaySafe} (${assetName})
 Variants: ${variants.length} (${variants.map((v) => v.name).join(', ')})
 
 Generates the EXACT same 3D Z-buffer geometry for all ${variants.length} color variant(s):
-  - variants/<slug>/${assetName}_<slug>_sheet.png   (8 directions x 7 frames)
+  - variants/<slug>/${assetName}_<slug>_sheet.png   (8 directions x 12 frames: 6 idle + 6 move)
   - variants/<slug>/${assetName}_<slug>_attack_sheet.png (if has_attack is true, 8 directions x 6 frames)${projLine}
   - variants/<slug>/frames/*.png
   - variants/<slug>/manifest.json
@@ -695,7 +695,41 @@ class ZBuffer:
 
 
 def get_motion_offset(motion, locomotion, anim, frame_idx):
-    if not motion or motion == "fixed" or anim == "idle":
+    if not motion or motion == "fixed":
+        return (0.0, 0.0, 0.0)
+    if anim == "idle":
+        phase = ((frame_idx % 6) / 6.0) * math.pi * 2.0
+        s, c = math.sin(phase), math.cos(phase)
+        if locomotion == "wingbeat":
+            if motion in ("wing_l", "wing_r"):
+                return (0.0, -s * 0.8, s * 6.0)
+            if motion == "tail":
+                return (s * 1.4, 0.0, c * 0.6)
+            if motion in ("leg_l", "leg_r"):
+                return (0.0, 0.0, c * 0.8)
+            if motion in ("bob", "head"):
+                return (0.0, 0.0, s * 0.5)
+            return (0.0, 0.0, 0.0)
+        if locomotion == "hover_bob":
+            return (s * 1.1, 0.0, c * 0.5) if motion == "tail" else (0.0, 0.0, s * 1.6)
+        if locomotion == "sway" or motion == "sway":
+            return (s * 0.8, c * 0.35, abs(s) * 0.25)
+        if locomotion == "shimmer" or motion == "shimmer":
+            return (0.0, 0.0, s * 0.3)
+        if locomotion == "gate_open":
+            return (0.0, 0.0, 0.0)
+        if motion in ("bob", "head"):
+            return (0.0, 0.0, s * 0.9)
+        if motion in ("arm_l", "weapon_l"):
+            return (0.0, c * 0.35, math.sin(phase - 0.35) * 0.65)
+        if motion in ("arm_r", "weapon_r"):
+            return (0.0, -c * 0.35, math.sin(phase - 0.35) * 0.65)
+        if motion in ("wing_l", "wing_r"):
+            return (0.0, 0.0, s * 2.4)
+        if motion == "tail":
+            return (s * 1.2, 0.0, c * 0.3)
+        if motion == "hover_fx":
+            return (0.0, 0.0, s * 0.9)
         return (0.0, 0.0, 0.0)
     if anim == "attack":
         t = [0, 0.2, 0.55, 1.0, 0.65, 0.15][frame_idx] if frame_idx < 6 else 0.0
@@ -711,7 +745,7 @@ def get_motion_offset(motion, locomotion, anim, frame_idx):
         if motion == "leg_r":
             return (0.0, -t * 1.6, 0.0)
         return (0.0, 0.0, 0.0)
-    phase = ((frame_idx - 1) / 6.0) * math.pi * 2.0
+    phase = ((frame_idx % 6) / 6.0) * math.pi * 2.0
     s, c = math.sin(phase), math.cos(phase)
     if locomotion == "biped_walk":
         bob = 1.2 if abs(c) > 0.55 else 0.0
@@ -751,7 +785,7 @@ def get_motion_offset(motion, locomotion, anim, frame_idx):
     elif locomotion == "shimmer" or motion == "shimmer":
         return (0.0, 0.0, s * 0.45)
     elif locomotion == "gate_open":
-        open_t = [0, 0.25, 0.55, 0.85, 1.0, 0.65, 0.2][frame_idx] if frame_idx < 7 else 0.0
+        open_t = [0.25, 0.55, 0.85, 1.0, 0.65, 0.2][frame_idx % 6]
         if motion == "gate_door_l":
             return (open_t * 5.2, open_t * 4.5, 0.0)
         if motion == "gate_door_r":
@@ -771,8 +805,17 @@ def render_frame(ramps, direction, anim, frame_idx):
     hover_z = float(RIG.get("hover_z", 0.0))
     shadow_scale = 1.0
     lunge_y = 0.0
-    if anim == "move":
-        phase = ((frame_idx - 1) / 6.0) * math.pi * 2.0
+    if anim == "idle":
+        phase = ((frame_idx % 6) / 6.0) * math.pi * 2.0
+        if locomotion == "wingbeat":
+            hover_z += math.sin(phase) * 1.6
+            zb.body_pitch = 0.04 + 0.03 * math.cos(phase)
+            shadow_scale = 1.0 - 0.06 * math.sin(phase)
+        elif locomotion == "hover_bob":
+            hover_z += math.sin(phase) * 1.8
+            shadow_scale = 1.0 - 0.07 * math.sin(phase)
+    elif anim == "move":
+        phase = ((frame_idx % 6) / 6.0) * math.pi * 2.0
         if locomotion == "wingbeat":
             hover_z += -2.2 * math.sin(phase - 0.55)
             zb.body_pitch = 0.08 + 0.06 * math.cos(phase)
@@ -798,7 +841,7 @@ def render_frame(ramps, direction, anim, frame_idx):
 
     glow_img = Image.new("RGBA", (FRAME_W, FRAME_H), (0, 0, 0, 0))
     glow_draw = ImageDraw.Draw(glow_img)
-    ripple_phase = ((frame_idx - 1) / 6.0) * math.pi * 2.0 if anim == "move" else 0.0
+    ripple_phase = ((frame_idx % 6) / 6.0) * math.pi * 2.0 if (anim == "move" or (anim == "idle" and locomotion == "shimmer")) else 0.0
 
     for prim in prims:
         ramp = resolve_ramp(ramps, prim.get("ramp"))
@@ -1008,7 +1051,10 @@ def export_variant(variant, out_root):
     locomotion = RIG.get("locomotion", "static")
     is_flying = locomotion == "wingbeat"
 
-    base_cols = 7
+    idle_cols = 6
+    move_cols = 6
+    base_cols = idle_cols + move_cols
+    idle_fps = max(4, min(8, round(FPS * 0.7)))
     sheet = Image.new("RGBA", (FRAME_W * base_cols, FRAME_H * len(DIRECTIONS)), (0, 0, 0, 0))
     assets = []
     clipped_count = 0
@@ -1017,7 +1063,9 @@ def export_variant(variant, out_root):
 
     for ri, d in enumerate(DIRECTIONS):
         for ci in range(base_cols):
-            img = render_frame(ramps, d, "idle" if ci == 0 else "move", ci)
+            is_idle = ci < idle_cols
+            local_idx = ci if is_idle else ci - idle_cols
+            img = render_frame(ramps, d, "idle" if is_idle else "move", local_idx)
             if d == "S" and ci == 0:
                 s_idle = img
             if d == "SW" and ci == 0:
@@ -1025,15 +1073,15 @@ def export_variant(variant, out_root):
             clipped, _ = check_clipped(img)
             if clipped:
                 clipped_count += 1
-            anim_name = "idle" if ci == 0 else ("fly" if is_flying else "walk")
-            stem = f"{ASSET_NAME}_{slug}_{d}_idle" if ci == 0 else f"{ASSET_NAME}_{slug}_{d}_{anim_name}_{ci:02d}"
+            anim_name = "idle" if is_idle else ("fly" if is_flying else "walk")
+            stem = f"{ASSET_NAME}_{slug}_{d}_{anim_name}_{local_idx + 1:02d}"
             img.save(frames_dir / f"{stem}.png")
             sheet.paste(img, (ci * FRAME_W, ri * FRAME_H))
             assets.append({
                 "name": stem,
                 "direction": d,
                 "animation": anim_name,
-                "frame_index": ci,
+                "frame_index": local_idx,
                 "file": f"frames/{stem}.png",
                 "size": [FRAME_W, FRAME_H],
                 "anchor_pixels": [ANCHOR_X, ANCHOR_Y],
@@ -1049,7 +1097,10 @@ def export_variant(variant, out_root):
             "frame_size": [FRAME_W, FRAME_H],
             "anchor_pixels": [ANCHOR_X, ANCHOR_Y],
             "cols": base_cols,
+            "idle_frames": idle_cols,
+            "move_frames": move_cols,
             "rows": len(DIRECTIONS),
+            "idle_fps": idle_fps,
             "fps": FPS,
         }
     }

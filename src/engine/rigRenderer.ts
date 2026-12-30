@@ -508,7 +508,52 @@ function getMotionOffset(
   anim: 'idle' | 'move' | 'attack',
   frameIdx: number,
 ): [number, number, number] {
-  if (!motion || motion === 'fixed' || anim === 'idle') return [0, 0, 0];
+  if (!motion || motion === 'fixed') return [0, 0, 0];
+
+  if (anim === 'idle') {
+    const phase = ((frameIdx % 6) / 6.0) * Math.PI * 2;
+    const s = Math.sin(phase);
+    const c = Math.cos(phase);
+    if (locomotion === 'wingbeat') {
+      switch (motion) {
+        case 'wing_l':
+        case 'wing_r': return [0, -s * 0.8, s * 6.0];
+        case 'tail': return [s * 1.4, 0, c * 0.6];
+        case 'leg_l':
+        case 'leg_r': return [0, 0, c * 0.8];
+        case 'bob':
+        case 'head': return [0, 0, s * 0.5];
+        default: return [0, 0, 0];
+      }
+    }
+    if (locomotion === 'hover_bob') {
+      if (motion === 'tail') return [s * 1.1, 0, c * 0.5];
+      return [0, 0, s * 1.6];
+    }
+    if (locomotion === 'sway' || motion === 'sway') {
+      return [s * 0.8, c * 0.35, Math.abs(s) * 0.25];
+    }
+    if (locomotion === 'shimmer' || motion === 'shimmer') {
+      return [0, 0, s * 0.3];
+    }
+    if (locomotion === 'gate_open') {
+      return [0, 0, 0];
+    }
+    // Gentle breathing idle for bipeds, quadrupeds, and props
+    switch (motion) {
+      case 'bob':
+      case 'head': return [0, 0, s * 0.9];
+      case 'arm_l':
+      case 'weapon_l': return [0, c * 0.35, Math.sin(phase - 0.35) * 0.65];
+      case 'arm_r':
+      case 'weapon_r': return [0, -c * 0.35, Math.sin(phase - 0.35) * 0.65];
+      case 'wing_l':
+      case 'wing_r': return [0, 0, s * 2.4];
+      case 'tail': return [s * 1.2, 0, c * 0.3];
+      case 'hover_fx': return [0, 0, s * 0.9];
+      default: return [0, 0, 0];
+    }
+  }
 
   if (anim === 'attack') {
     const t = [0, 0.2, 0.55, 1.0, 0.65, 0.15][frameIdx] ?? 0;
@@ -521,7 +566,7 @@ function getMotionOffset(
     return [0, 0, 0];
   }
 
-  const phase = ((frameIdx - 1) / 6.0) * Math.PI * 2;
+  const phase = ((frameIdx % 6) / 6.0) * Math.PI * 2;
   const s = Math.sin(phase);
   const c = Math.cos(phase);
 
@@ -571,7 +616,7 @@ function getMotionOffset(
     return [0, 0, s * 0.45];
   }
   if (locomotion === 'gate_open') {
-    const openT = [0, 0.25, 0.55, 0.85, 1.0, 0.65, 0.2][frameIdx] ?? 0;
+    const openT = [0.25, 0.55, 0.85, 1.0, 0.65, 0.2][frameIdx % 6] ?? 0;
     if (motion === 'gate_door_l') return [openT * 5.2, openT * 4.5, 0];
     if (motion === 'gate_door_r') return [-openT * 5.2, openT * 4.5, 0];
   }
@@ -659,8 +704,18 @@ function renderRigFrame(
   let shadowScale = 1.0;
   let lungeY = 0;
 
-  if (anim === 'move') {
-    const phase = ((frameIdx - 1) / 6.0) * Math.PI * 2;
+  if (anim === 'idle') {
+    const phase = ((frameIdx % 6) / 6.0) * Math.PI * 2;
+    if (rig.locomotion === 'wingbeat') {
+      hoverZ += Math.sin(phase) * 1.6;
+      zb.bodyPitch = 0.04 + 0.03 * Math.cos(phase);
+      shadowScale = 1.0 - 0.06 * Math.sin(phase);
+    } else if (rig.locomotion === 'hover_bob') {
+      hoverZ += Math.sin(phase) * 1.8;
+      shadowScale = 1.0 - 0.07 * Math.sin(phase);
+    }
+  } else if (anim === 'move') {
+    const phase = ((frameIdx % 6) / 6.0) * Math.PI * 2;
     if (rig.locomotion === 'wingbeat') {
       hoverZ += -2.2 * Math.sin(phase - 0.55);
       zb.bodyPitch = 0.08 + 0.06 * Math.cos(phase);
@@ -685,7 +740,10 @@ function renderRigFrame(
   }
 
   const glowLayer = new PixelBuffer(frameW, frameH);
-  const ripplePhase = anim === 'move' ? ((frameIdx - 1) / 6.0) * Math.PI * 2 : 0;
+  const ripplePhase =
+    anim === 'move' || (anim === 'idle' && rig.locomotion === 'shimmer')
+      ? ((frameIdx % 6) / 6.0) * Math.PI * 2
+      : 0;
 
   for (const prim of rig.primitives || []) {
     const ramp = resolveRamp(ramps, prim.ramp);
@@ -920,16 +978,23 @@ export function buildPackFromRig(
   const isSway = rig.locomotion === 'sway';
   const isShimmer = rig.locomotion === 'shimmer';
   const isGate = rig.locomotion === 'gate_open';
-  const baseCols = 7;
-  const baseColLabels = isFlying
-    ? ['glide', 'fly_01', 'fly_02', 'fly_03', 'fly_04', 'fly_05', 'fly_06']
+  const idleCols = 6;
+  const moveCols = 6;
+  const baseCols = idleCols + moveCols;
+  const idleLabels = isFlying
+    ? ['hov_01', 'hov_02', 'hov_03', 'hov_04', 'hov_05', 'hov_06']
+    : ['idle_01', 'idle_02', 'idle_03', 'idle_04', 'idle_05', 'idle_06'];
+  const moveLabels = isFlying
+    ? ['fly_01', 'fly_02', 'fly_03', 'fly_04', 'fly_05', 'fly_06']
     : isSway
-      ? ['idle', 'sway_01', 'sway_02', 'sway_03', 'sway_04', 'sway_05', 'sway_06']
+      ? ['sway_01', 'sway_02', 'sway_03', 'sway_04', 'sway_05', 'sway_06']
       : isShimmer
-        ? ['idle', 'rip_01', 'rip_02', 'rip_03', 'rip_04', 'rip_05', 'rip_06']
+        ? ['rip_01', 'rip_02', 'rip_03', 'rip_04', 'rip_05', 'rip_06']
         : isGate
-          ? ['closed', 'open_01', 'open_02', 'open_03', 'open', 'close_01', 'close_02']
-          : ['idle', 'walk_01', 'walk_02', 'walk_03', 'walk_04', 'walk_05', 'walk_06'];
+          ? ['open_01', 'open_02', 'open_03', 'open', 'close_01', 'close_02']
+          : ['walk_01', 'walk_02', 'walk_03', 'walk_04', 'walk_05', 'walk_06'];
+  const baseColLabels = [...idleLabels, ...moveLabels];
+  const idleFps = Math.max(4, Math.min(8, Math.round(fps * 0.7)));
 
   const baseCanvas = document.createElement('canvas');
   baseCanvas.width = frameW * baseCols;
@@ -942,19 +1007,21 @@ export function buildPackFromRig(
   for (let ri = 0; ri < DIRECTIONS.length; ri++) {
     const d = DIRECTIONS[ri];
     for (let ci = 0; ci < baseCols; ci++) {
-      const buf = renderRigFrame(rig, ramps, frameW, frameH, anchorX, anchorY, d, ci === 0 ? 'idle' : 'move', ci);
+      const isIdle = ci < idleCols;
+      const localIdx = isIdle ? ci : ci - idleCols;
+      const buf = renderRigFrame(rig, ramps, frameW, frameH, anchorX, anchorY, d, isIdle ? 'idle' : 'move', localIdx);
       const canvas = buf.toCanvas();
       baseFrames.set(`${d}_${ci}`, canvas);
       baseBuffers.set(`${d}_${ci}`, buf);
       baseCtx.drawImage(canvas, ci * frameW, ri * frameH);
 
-      const anim = ci === 0 ? 'idle' : isFlying ? 'fly' : 'walk';
-      const stem = ci === 0 ? `${assetName}_${d}_idle` : `${assetName}_${d}_${anim}_${String(ci).padStart(2, '0')}`;
+      const anim = isIdle ? 'idle' : isFlying ? 'fly' : 'walk';
+      const stem = `${assetName}_${d}_${anim}_${String(localIdx + 1).padStart(2, '0')}`;
       assets.push({
         name: stem,
         direction: d,
         animation: anim,
-        frame_index: ci,
+        frame_index: localIdx,
         file: `frames/${stem}.png`,
         size: [frameW, frameH],
         anchor_pixels: [anchorX, anchorY],
@@ -967,15 +1034,15 @@ export function buildPackFromRig(
   const sheets: SpriteSheetMeta[] = [
     {
       id: 'base',
-      label: isFlying ? 'Flight Cycle' : 'Locomotion',
+      label: isFlying ? 'Flight Cycle' : 'Idle & Move',
       file: `${assetName}_sheet.png`,
       cols: baseCols,
       colLabels: baseColLabels,
       defaultFps: fps,
       animations: [
-        { id: isFlying ? 'fly' : 'walk', label: isFlying ? 'Fly (6f)' : 'Walk (6f)', colIndices: [1, 2, 3, 4, 5, 6], defaultFps: fps },
-        { id: 'idle', label: isFlying ? 'Glide (1f)' : 'Idle (1f)', colIndices: [0], defaultFps: 1 },
-        { id: 'all', label: 'All (7f)', colIndices: [0, 1, 2, 3, 4, 5, 6], defaultFps: fps },
+        { id: 'idle', label: isFlying ? 'Hover (6f)' : 'Idle (6f)', colIndices: [0, 1, 2, 3, 4, 5], defaultFps: idleFps },
+        { id: isFlying ? 'fly' : 'walk', label: isFlying ? 'Fly (6f)' : 'Walk (6f)', colIndices: [6, 7, 8, 9, 10, 11], defaultFps: fps },
+        { id: 'all', label: 'All (12f)', colIndices: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], defaultFps: fps },
       ],
       width: baseCanvas.width,
       height: baseCanvas.height,
