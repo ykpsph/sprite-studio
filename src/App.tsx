@@ -21,6 +21,45 @@ type StageBg = 'dark' | 'sky' | 'checker';
 
 const STORAGE_KEY = 'sprite_studio_generated_v1';
 
+const RANDOM_PROMPTS: Record<AssetMode, string[]> = {
+  hero: [
+    'a one-eyed skeletal executioner in ragged bone-white bandages soaked in dark crimson blood, dragging a colossal jagged meat-cleaver that drips glowing scarlet embers',
+    'a towering plague doctor wearing a cracked ivory crow mask with bleeding black eyes, crimson leather trenchcoat, firing sizzling crimson bone-shards from a brass blunderbuss',
+    'a floating headless valkyrie in blackened iron armor with a crown of dripping red halos hovering over her neck, dual-wielding ribcage daggers and blasting arterial-red energy bolts',
+    'a scarred cyber-soldier in dark olive tactical armor and glowing visor, aiming a heavy steel assault rifle that spits bright muzzle bullets',
+    'a burned witch-hunter draped in charred velvet and silver chains, firing blazing cursed fireballs from a lantern-mounted hand cannon',
+    'a blind nun assassin in blood-spattered charcoal robes with golden nail halo, loosing barbed iron arrows from a bone crossbow',
+    'a frostbitten grave-knight with fractured ice-blue plate armor and exposed glowing ribs, swinging a frozen greatsword that launches jagged frost shards',
+    'a crazed alchemist in brass goggles and stained apron with bubbling glass tanks on his back, lobbing toxic acid-green flasks',
+    'a masked desert revenant wrapped in torn crimson silk, holding twin plasma pistols crackling with cyan energy bolts',
+    'a hulking butcher-paladin in spiked rusted iron pauldrons carrying a meat-hook halberd smeared with dark gore',
+  ],
+  creature: [
+    'a giant pale blood-tick monarch with swollen translucent crimson belly sacs, six spider legs dripping gore, and three glowing yellow eyes, spitting pressurized acid-green venom orbs',
+    'a hovering stitched-flesh cherub made of bruised purple skin, four veined bloody bat wings, a jawless mouth full of needles, shooting cursed magenta fireballs',
+    'a hulking four-armed graveyard centipede-knight fused to a rusted iron cage torso with a screaming glowing skull inside, swinging rusted scythes',
+    'a one-legged three-headed pink bloody floating blob soaked in dripping crimson gore, with four veined fleshy ear-wings leaking red splatter, shooting fireballs',
+    'a bloated lantern-leech serpent coiled above the ground with milky eyes and a burning orange throat sac, spitting glowing fireballs',
+    'a giant skeletal mosquito with translucent torn blood-red wings, long needle proboscis, and glowing amber abdomen shooting fireballs',
+    'a crawling pile of fused pale hands and cracked porcelain doll heads orbiting a glowing violet core, firing cyan energy bolts',
+    'a bone-plated dire hound with a split vertical jaw dripping dark ichor, rusted iron spikes along its spine, and glowing ember eyes',
+    'a weeping obsidian gargoyle with shattered bat wings and bleeding gold cracks across its chest, launching sharp frost shards',
+    'a toxic spore-toad monarch with neon-green pustules across its bruised black back, shooting bubbling acid orbs',
+  ],
+  world_asset: [
+    'a gnarled dead crimson tree with twisted black bark, hanging blood-red vines, and faint glowing scarlet spore blossoms',
+    'a weathered stone dungeon gate flanked by skull braziers burning with sickly green fire',
+    'a crooked medieval wooden house with steep dark-shingled roof, cracked glowing amber windows, and a smoking stone chimney',
+    'a shimmering cursed blood-water tile with slow dark ripples and bright scarlet foam highlights',
+    'a jagged mossy obsidian boulder embedded with glowing cyan crystal veins',
+    'a rusted iron executioner broadsword planted upright with dripping dark crimson runes along the blade',
+    'a cracked bone shrine pillar topped with a hovering golden flame',
+    'an ancient cobblestone ground tile scattered with dark autumn leaves and wet cracks',
+    'a spiked iron cemetery fence gate leaning slightly open with tarnished brass hinges',
+    'a twisted purple canopy tree with glowing lilac blossoms hovering around its wide crown',
+  ],
+};
+
 function downloadCanvasPng(canvas: HTMLCanvasElement, filename: string): void {
   canvas.toBlob((blob) => {
     if (!blob) return;
@@ -270,6 +309,18 @@ export function App() {
   const handleSelectAssetMode = (mode: AssetMode) => {
     setAssetMode(mode);
     setStateAttack(mode === 'hero' || mode === 'creature');
+    setDraftBrief(null);
+    setClarification('');
+    setInfoMsg('');
+    setErrorMsg('');
+  };
+
+  const handleRandomPrompt = () => {
+    const pool = RANDOM_PROMPTS[assetMode];
+    const candidates = pool.filter((item) => item !== prompt.trim());
+    const list = candidates.length > 0 ? candidates : pool;
+    const picked = list[Math.floor(Math.random() * list.length)];
+    setPrompt(picked);
     setDraftBrief(null);
     setClarification('');
     setInfoMsg('');
@@ -838,6 +889,15 @@ export function App() {
                       : draftBrief?.missing_critical_question?.trim()
                         ? 'Answer & Generate'
                         : 'Generate'}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn"
+                    disabled={isBusy}
+                    onClick={handleRandomPrompt}
+                    title={`Fill a random ${assetMode} prompt`}
+                  >
+                    Random
                   </button>
                   {draftBrief && !draftBrief.missing_critical_question?.trim() && (
                     <button
