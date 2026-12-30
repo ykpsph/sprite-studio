@@ -1,0 +1,1208 @@
+{
+  "character": "Jemma",
+  "version": "1.0",
+  "style": "Isometric 2:1 cyberpunk pixel-art (matches PtDesigns Cyberpunk City packs)",
+  "sheet": "jemma_sheet.png",
+  "sheet_size": [
+    336,
+    512
+  ],
+  "frame_size": [
+    48,
+    64
+  ],
+  "anchor_pixels": [
+    24,
+    57
+  ],
+  "directions": [
+    "S",
+    "SW",
+    "W",
+    "NW",
+    "N",
+    "NE",
+    "E",
+    "SE"
+  ],
+  "frames_per_direction": 7,
+  "walk_fps": 9,
+  "assets": [
+    {
+      "name": "jemma_S_idle",
+      "direction": "S",
+      "animation": "idle",
+      "frame_index": 0,
+      "file": "frames/jemma_S_idle.png",
+      "size": [
+        48,
+        64
+      ],
+      "anchor_pixels": [
+        24,
+        57
+      ],
+      "sheet_rect": [
+        0,
+        0,
+        48,
+        64
+      ]
+    },
+    {
+      "name": "jemma_S_walk_01",
+      "direction": "S",
+      "animation": "walk",
+      "frame_index": 1,
+      "file": "frames/jemma_S_walk_01.png",
+      "size": [
+        48,
+        64
+      ],
+      "anchor_pixels": [
+        24,
+        57
+      ],
+      "sheet_rect": [
+        48,
+        0,
+        48,
+        64
+      ]
+    },
+    {
+      "name": "jemma_S_walk_02",
+      "direction": "S",
+      "animation": "walk",
+      "frame_index": 2,
+      "file": "frames/jemma_S_walk_02.png",
+      "size": [
+        48,
+        64
+      ],
+      "anchor_pixels": [
+        24,
+        57
+      ],
+      "sheet_rect": [
+        96,
+        0,
+        48,
+        64
+      ]
+    },
+    {
+      "name": "jemma_S_walk_03",
+      "direction": "S",
+      "animation": "walk",
+      "frame_index": 3,
+      "file": "frames/jemma_S_walk_03.png",
+      "size": [
+        48,
+        64
+      ],
+      "anchor_pixels": [
+        24,
+        57
+      ],
+      "sheet_rect": [
+        144,
+        0,
+        48,
+        64
+      ]
+    },
+    {
+      "name": "jemma_S_walk_04",
+      "direction": "S",
+      "animation": "walk",
+      "frame_index": 4,
+      "file": "frames/jemma_S_walk_04.png",
+      "size": [
+        48,
+        64
+      ],
+      "anchor_pixels": [
+        24,
+        57
+      ],
+      "sheet_rect": [
+        192,
+        0,
+        48,
+        64
+      ]
+    },
+    {
+      "name": "jemma_S_walk_05",
+      "direction": "S",
+      "animation": "walk",
+      "frame_index": 5,
+      "file": "frames/jemma_S_walk_05.png",
+      "size": [
+        48,
+        64
+      ],
+      "anchor_pixels": [
+        24,
+        57
+      ],
+      "sheet_rect": [
+        240,
+        0,
+        48,
+        64
+      ]
+    },
+    {
+      "name": "jemma_S_walk_06",
+      "direction": "S",
+      "animation": "walk",
+      "frame_index": 6,
+      "file": "frames/jemma_S_walk_06.png",
+      "size": [
+        48,
+        64
+      ],
+      "anchor_pixels": [
+        24,
+        57
+      ],
+      "sheet_rect": [
+        288,
+        0,
+        48,
+        64
+      ]
+    },
+    {
+      "name": "jemma_SW_idle",
+      "direction": "SW",
+      "animation": "idle",
+      "frame_index": 0,
+      "file": "frames/jemma_SW_idle.png",
+      "size": [
+        48,
+        64
+      ],
+      "anchor_pixels": [
+        24,
+        57
+      ],
+      "sheet_rect": [
+        0,
+        64,
+        48,
+        64
+      ]
+    },
+    {
+      "name": "jemma_SW_walk_01",
+      "direction": "SW",
+      "animation": "walk",
+      "frame_index": 1,
+      "file": "frames/jemma_SW_walk_01.png",
+      "size": [
+        48,
+        64
+      ],
+      "anchor_pixels": [
+        24,
+        57
+      ],
+      "sheet_rect": [
+        48,
+        64,
+        48,
+        64
+      ]
+    },
+    {
+      "name": "jemma_SW_walk_02",
+      "direction": "SW",
+      "animation": "walk",
+      "frame_index": 2,
+      "file": "frames/jemma_SW_walk_02.png",
+      "size": [
+        48,
+        64
+      ],
+      "anchor_pixels": [
+        24,
+        57
+      ],
+      "sheet_rect": [
+        96,
+        64,
+        48,
+        64
+      ]
+    },
+    {
+      "name": "jemma_SW_walk_03",
+      "direction": "SW",
+      "animation": "walk",
+      "frame_index": 3,
+      "file": "frames/jemma_SW_walk_03.png",
+      "size": [
+        48,
+        64
+      ],
+      "anchor_pixels": [
+        24,
+        57
+      ],
+      "sheet_rect": [
+        144,
+        64,
+        48,
+        64
+      ]
+    },
+    {
+      "name": "jemma_SW_walk_04",
+      "direction": "SW",
+      "animation": "walk",
+      "frame_index": 4,
+      "file": "frames/jemma_SW_walk_04.png",
+      "size": [
+        48,
+        64
+      ],
+      "anchor_pixels": [
+        24,
+        57
+      ],
+      "sheet_rect": [
+        192,
+        64,
+        48,
+        64
+      ]
+    },
+    {
+      "name": "jemma_SW_walk_05",
+      "direction": "SW",
+      "animation": "walk",
+      "frame_index": 5,
+      "file": "frames/jemma_SW_walk_05.png",
+      "size": [
+        48,
+        64
+      ],
+      "anchor_pixels": [
+        24,
+        57
+      ],
+      "sheet_rect": [
+        240,
+        64,
+        48,
+        64
+      ]
+    },
+    {
+      "name": "jemma_SW_walk_06",
+      "direction": "SW",
+      "animation": "walk",
+      "frame_index": 6,
+      "file": "frames/jemma_SW_walk_06.png",
+      "size": [
+        48,
+        64
+      ],
+      "anchor_pixels": [
+        24,
+        57
+      ],
+      "sheet_rect": [
+        288,
+        64,
+        48,
+        64
+      ]
+    },
+    {
+      "name": "jemma_W_idle",
+      "direction": "W",
+      "animation": "idle",
+      "frame_index": 0,
+      "file": "frames/jemma_W_idle.png",
+      "size": [
+        48,
+        64
+      ],
+      "anchor_pixels": [
+        24,
+        57
+      ],
+      "sheet_rect": [
+        0,
+        128,
+        48,
+        64
+      ]
+    },
+    {
+      "name": "jemma_W_walk_01",
+      "direction": "W",
+      "animation": "walk",
+      "frame_index": 1,
+      "file": "frames/jemma_W_walk_01.png",
+      "size": [
+        48,
+        64
+      ],
+      "anchor_pixels": [
+        24,
+        57
+      ],
+      "sheet_rect": [
+        48,
+        128,
+        48,
+        64
+      ]
+    },
+    {
+      "name": "jemma_W_walk_02",
+      "direction": "W",
+      "animation": "walk",
+      "frame_index": 2,
+      "file": "frames/jemma_W_walk_02.png",
+      "size": [
+        48,
+        64
+      ],
+      "anchor_pixels": [
+        24,
+        57
+      ],
+      "sheet_rect": [
+        96,
+        128,
+        48,
+        64
+      ]
+    },
+    {
+      "name": "jemma_W_walk_03",
+      "direction": "W",
+      "animation": "walk",
+      "frame_index": 3,
+      "file": "frames/jemma_W_walk_03.png",
+      "size": [
+        48,
+        64
+      ],
+      "anchor_pixels": [
+        24,
+        57
+      ],
+      "sheet_rect": [
+        144,
+        128,
+        48,
+        64
+      ]
+    },
+    {
+      "name": "jemma_W_walk_04",
+      "direction": "W",
+      "animation": "walk",
+      "frame_index": 4,
+      "file": "frames/jemma_W_walk_04.png",
+      "size": [
+        48,
+        64
+      ],
+      "anchor_pixels": [
+        24,
+        57
+      ],
+      "sheet_rect": [
+        192,
+        128,
+        48,
+        64
+      ]
+    },
+    {
+      "name": "jemma_W_walk_05",
+      "direction": "W",
+      "animation": "walk",
+      "frame_index": 5,
+      "file": "frames/jemma_W_walk_05.png",
+      "size": [
+        48,
+        64
+      ],
+      "anchor_pixels": [
+        24,
+        57
+      ],
+      "sheet_rect": [
+        240,
+        128,
+        48,
+        64
+      ]
+    },
+    {
+      "name": "jemma_W_walk_06",
+      "direction": "W",
+      "animation": "walk",
+      "frame_index": 6,
+      "file": "frames/jemma_W_walk_06.png",
+      "size": [
+        48,
+        64
+      ],
+      "anchor_pixels": [
+        24,
+        57
+      ],
+      "sheet_rect": [
+        288,
+        128,
+        48,
+        64
+      ]
+    },
+    {
+      "name": "jemma_NW_idle",
+      "direction": "NW",
+      "animation": "idle",
+      "frame_index": 0,
+      "file": "frames/jemma_NW_idle.png",
+      "size": [
+        48,
+        64
+      ],
+      "anchor_pixels": [
+        24,
+        57
+      ],
+      "sheet_rect": [
+        0,
+        192,
+        48,
+        64
+      ]
+    },
+    {
+      "name": "jemma_NW_walk_01",
+      "direction": "NW",
+      "animation": "walk",
+      "frame_index": 1,
+      "file": "frames/jemma_NW_walk_01.png",
+      "size": [
+        48,
+        64
+      ],
+      "anchor_pixels": [
+        24,
+        57
+      ],
+      "sheet_rect": [
+        48,
+        192,
+        48,
+        64
+      ]
+    },
+    {
+      "name": "jemma_NW_walk_02",
+      "direction": "NW",
+      "animation": "walk",
+      "frame_index": 2,
+      "file": "frames/jemma_NW_walk_02.png",
+      "size": [
+        48,
+        64
+      ],
+      "anchor_pixels": [
+        24,
+        57
+      ],
+      "sheet_rect": [
+        96,
+        192,
+        48,
+        64
+      ]
+    },
+    {
+      "name": "jemma_NW_walk_03",
+      "direction": "NW",
+      "animation": "walk",
+      "frame_index": 3,
+      "file": "frames/jemma_NW_walk_03.png",
+      "size": [
+        48,
+        64
+      ],
+      "anchor_pixels": [
+        24,
+        57
+      ],
+      "sheet_rect": [
+        144,
+        192,
+        48,
+        64
+      ]
+    },
+    {
+      "name": "jemma_NW_walk_04",
+      "direction": "NW",
+      "animation": "walk",
+      "frame_index": 4,
+      "file": "frames/jemma_NW_walk_04.png",
+      "size": [
+        48,
+        64
+      ],
+      "anchor_pixels": [
+        24,
+        57
+      ],
+      "sheet_rect": [
+        192,
+        192,
+        48,
+        64
+      ]
+    },
+    {
+      "name": "jemma_NW_walk_05",
+      "direction": "NW",
+      "animation": "walk",
+      "frame_index": 5,
+      "file": "frames/jemma_NW_walk_05.png",
+      "size": [
+        48,
+        64
+      ],
+      "anchor_pixels": [
+        24,
+        57
+      ],
+      "sheet_rect": [
+        240,
+        192,
+        48,
+        64
+      ]
+    },
+    {
+      "name": "jemma_NW_walk_06",
+      "direction": "NW",
+      "animation": "walk",
+      "frame_index": 6,
+      "file": "frames/jemma_NW_walk_06.png",
+      "size": [
+        48,
+        64
+      ],
+      "anchor_pixels": [
+        24,
+        57
+      ],
+      "sheet_rect": [
+        288,
+        192,
+        48,
+        64
+      ]
+    },
+    {
+      "name": "jemma_N_idle",
+      "direction": "N",
+      "animation": "idle",
+      "frame_index": 0,
+      "file": "frames/jemma_N_idle.png",
+      "size": [
+        48,
+        64
+      ],
+      "anchor_pixels": [
+        24,
+        57
+      ],
+      "sheet_rect": [
+        0,
+        256,
+        48,
+        64
+      ]
+    },
+    {
+      "name": "jemma_N_walk_01",
+      "direction": "N",
+      "animation": "walk",
+      "frame_index": 1,
+      "file": "frames/jemma_N_walk_01.png",
+      "size": [
+        48,
+        64
+      ],
+      "anchor_pixels": [
+        24,
+        57
+      ],
+      "sheet_rect": [
+        48,
+        256,
+        48,
+        64
+      ]
+    },
+    {
+      "name": "jemma_N_walk_02",
+      "direction": "N",
+      "animation": "walk",
+      "frame_index": 2,
+      "file": "frames/jemma_N_walk_02.png",
+      "size": [
+        48,
+        64
+      ],
+      "anchor_pixels": [
+        24,
+        57
+      ],
+      "sheet_rect": [
+        96,
+        256,
+        48,
+        64
+      ]
+    },
+    {
+      "name": "jemma_N_walk_03",
+      "direction": "N",
+      "animation": "walk",
+      "frame_index": 3,
+      "file": "frames/jemma_N_walk_03.png",
+      "size": [
+        48,
+        64
+      ],
+      "anchor_pixels": [
+        24,
+        57
+      ],
+      "sheet_rect": [
+        144,
+        256,
+        48,
+        64
+      ]
+    },
+    {
+      "name": "jemma_N_walk_04",
+      "direction": "N",
+      "animation": "walk",
+      "frame_index": 4,
+      "file": "frames/jemma_N_walk_04.png",
+      "size": [
+        48,
+        64
+      ],
+      "anchor_pixels": [
+        24,
+        57
+      ],
+      "sheet_rect": [
+        192,
+        256,
+        48,
+        64
+      ]
+    },
+    {
+      "name": "jemma_N_walk_05",
+      "direction": "N",
+      "animation": "walk",
+      "frame_index": 5,
+      "file": "frames/jemma_N_walk_05.png",
+      "size": [
+        48,
+        64
+      ],
+      "anchor_pixels": [
+        24,
+        57
+      ],
+      "sheet_rect": [
+        240,
+        256,
+        48,
+        64
+      ]
+    },
+    {
+      "name": "jemma_N_walk_06",
+      "direction": "N",
+      "animation": "walk",
+      "frame_index": 6,
+      "file": "frames/jemma_N_walk_06.png",
+      "size": [
+        48,
+        64
+      ],
+      "anchor_pixels": [
+        24,
+        57
+      ],
+      "sheet_rect": [
+        288,
+        256,
+        48,
+        64
+      ]
+    },
+    {
+      "name": "jemma_NE_idle",
+      "direction": "NE",
+      "animation": "idle",
+      "frame_index": 0,
+      "file": "frames/jemma_NE_idle.png",
+      "size": [
+        48,
+        64
+      ],
+      "anchor_pixels": [
+        24,
+        57
+      ],
+      "sheet_rect": [
+        0,
+        320,
+        48,
+        64
+      ]
+    },
+    {
+      "name": "jemma_NE_walk_01",
+      "direction": "NE",
+      "animation": "walk",
+      "frame_index": 1,
+      "file": "frames/jemma_NE_walk_01.png",
+      "size": [
+        48,
+        64
+      ],
+      "anchor_pixels": [
+        24,
+        57
+      ],
+      "sheet_rect": [
+        48,
+        320,
+        48,
+        64
+      ]
+    },
+    {
+      "name": "jemma_NE_walk_02",
+      "direction": "NE",
+      "animation": "walk",
+      "frame_index": 2,
+      "file": "frames/jemma_NE_walk_02.png",
+      "size": [
+        48,
+        64
+      ],
+      "anchor_pixels": [
+        24,
+        57
+      ],
+      "sheet_rect": [
+        96,
+        320,
+        48,
+        64
+      ]
+    },
+    {
+      "name": "jemma_NE_walk_03",
+      "direction": "NE",
+      "animation": "walk",
+      "frame_index": 3,
+      "file": "frames/jemma_NE_walk_03.png",
+      "size": [
+        48,
+        64
+      ],
+      "anchor_pixels": [
+        24,
+        57
+      ],
+      "sheet_rect": [
+        144,
+        320,
+        48,
+        64
+      ]
+    },
+    {
+      "name": "jemma_NE_walk_04",
+      "direction": "NE",
+      "animation": "walk",
+      "frame_index": 4,
+      "file": "frames/jemma_NE_walk_04.png",
+      "size": [
+        48,
+        64
+      ],
+      "anchor_pixels": [
+        24,
+        57
+      ],
+      "sheet_rect": [
+        192,
+        320,
+        48,
+        64
+      ]
+    },
+    {
+      "name": "jemma_NE_walk_05",
+      "direction": "NE",
+      "animation": "walk",
+      "frame_index": 5,
+      "file": "frames/jemma_NE_walk_05.png",
+      "size": [
+        48,
+        64
+      ],
+      "anchor_pixels": [
+        24,
+        57
+      ],
+      "sheet_rect": [
+        240,
+        320,
+        48,
+        64
+      ]
+    },
+    {
+      "name": "jemma_NE_walk_06",
+      "direction": "NE",
+      "animation": "walk",
+      "frame_index": 6,
+      "file": "frames/jemma_NE_walk_06.png",
+      "size": [
+        48,
+        64
+      ],
+      "anchor_pixels": [
+        24,
+        57
+      ],
+      "sheet_rect": [
+        288,
+        320,
+        48,
+        64
+      ]
+    },
+    {
+      "name": "jemma_E_idle",
+      "direction": "E",
+      "animation": "idle",
+      "frame_index": 0,
+      "file": "frames/jemma_E_idle.png",
+      "size": [
+        48,
+        64
+      ],
+      "anchor_pixels": [
+        24,
+        57
+      ],
+      "sheet_rect": [
+        0,
+        384,
+        48,
+        64
+      ]
+    },
+    {
+      "name": "jemma_E_walk_01",
+      "direction": "E",
+      "animation": "walk",
+      "frame_index": 1,
+      "file": "frames/jemma_E_walk_01.png",
+      "size": [
+        48,
+        64
+      ],
+      "anchor_pixels": [
+        24,
+        57
+      ],
+      "sheet_rect": [
+        48,
+        384,
+        48,
+        64
+      ]
+    },
+    {
+      "name": "jemma_E_walk_02",
+      "direction": "E",
+      "animation": "walk",
+      "frame_index": 2,
+      "file": "frames/jemma_E_walk_02.png",
+      "size": [
+        48,
+        64
+      ],
+      "anchor_pixels": [
+        24,
+        57
+      ],
+      "sheet_rect": [
+        96,
+        384,
+        48,
+        64
+      ]
+    },
+    {
+      "name": "jemma_E_walk_03",
+      "direction": "E",
+      "animation": "walk",
+      "frame_index": 3,
+      "file": "frames/jemma_E_walk_03.png",
+      "size": [
+        48,
+        64
+      ],
+      "anchor_pixels": [
+        24,
+        57
+      ],
+      "sheet_rect": [
+        144,
+        384,
+        48,
+        64
+      ]
+    },
+    {
+      "name": "jemma_E_walk_04",
+      "direction": "E",
+      "animation": "walk",
+      "frame_index": 4,
+      "file": "frames/jemma_E_walk_04.png",
+      "size": [
+        48,
+        64
+      ],
+      "anchor_pixels": [
+        24,
+        57
+      ],
+      "sheet_rect": [
+        192,
+        384,
+        48,
+        64
+      ]
+    },
+    {
+      "name": "jemma_E_walk_05",
+      "direction": "E",
+      "animation": "walk",
+      "frame_index": 5,
+      "file": "frames/jemma_E_walk_05.png",
+      "size": [
+        48,
+        64
+      ],
+      "anchor_pixels": [
+        24,
+        57
+      ],
+      "sheet_rect": [
+        240,
+        384,
+        48,
+        64
+      ]
+    },
+    {
+      "name": "jemma_E_walk_06",
+      "direction": "E",
+      "animation": "walk",
+      "frame_index": 6,
+      "file": "frames/jemma_E_walk_06.png",
+      "size": [
+        48,
+        64
+      ],
+      "anchor_pixels": [
+        24,
+        57
+      ],
+      "sheet_rect": [
+        288,
+        384,
+        48,
+        64
+      ]
+    },
+    {
+      "name": "jemma_SE_idle",
+      "direction": "SE",
+      "animation": "idle",
+      "frame_index": 0,
+      "file": "frames/jemma_SE_idle.png",
+      "size": [
+        48,
+        64
+      ],
+      "anchor_pixels": [
+        24,
+        57
+      ],
+      "sheet_rect": [
+        0,
+        448,
+        48,
+        64
+      ]
+    },
+    {
+      "name": "jemma_SE_walk_01",
+      "direction": "SE",
+      "animation": "walk",
+      "frame_index": 1,
+      "file": "frames/jemma_SE_walk_01.png",
+      "size": [
+        48,
+        64
+      ],
+      "anchor_pixels": [
+        24,
+        57
+      ],
+      "sheet_rect": [
+        48,
+        448,
+        48,
+        64
+      ]
+    },
+    {
+      "name": "jemma_SE_walk_02",
+      "direction": "SE",
+      "animation": "walk",
+      "frame_index": 2,
+      "file": "frames/jemma_SE_walk_02.png",
+      "size": [
+        48,
+        64
+      ],
+      "anchor_pixels": [
+        24,
+        57
+      ],
+      "sheet_rect": [
+        96,
+        448,
+        48,
+        64
+      ]
+    },
+    {
+      "name": "jemma_SE_walk_03",
+      "direction": "SE",
+      "animation": "walk",
+      "frame_index": 3,
+      "file": "frames/jemma_SE_walk_03.png",
+      "size": [
+        48,
+        64
+      ],
+      "anchor_pixels": [
+        24,
+        57
+      ],
+      "sheet_rect": [
+        144,
+        448,
+        48,
+        64
+      ]
+    },
+    {
+      "name": "jemma_SE_walk_04",
+      "direction": "SE",
+      "animation": "walk",
+      "frame_index": 4,
+      "file": "frames/jemma_SE_walk_04.png",
+      "size": [
+        48,
+        64
+      ],
+      "anchor_pixels": [
+        24,
+        57
+      ],
+      "sheet_rect": [
+        192,
+        448,
+        48,
+        64
+      ]
+    },
+    {
+      "name": "jemma_SE_walk_05",
+      "direction": "SE",
+      "animation": "walk",
+      "frame_index": 5,
+      "file": "frames/jemma_SE_walk_05.png",
+      "size": [
+        48,
+        64
+      ],
+      "anchor_pixels": [
+        24,
+        57
+      ],
+      "sheet_rect": [
+        240,
+        448,
+        48,
+        64
+      ]
+    },
+    {
+      "name": "jemma_SE_walk_06",
+      "direction": "SE",
+      "animation": "walk",
+      "frame_index": 6,
+      "file": "frames/jemma_SE_walk_06.png",
+      "size": [
+        48,
+        64
+      ],
+      "anchor_pixels": [
+        24,
+        57
+      ],
+      "sheet_rect": [
+        288,
+        448,
+        48,
+        64
+      ]
+    }
+  ]
+}
